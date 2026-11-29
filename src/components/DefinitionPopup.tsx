@@ -1,7 +1,7 @@
 import { type ReviewCard } from './SingleCardReview';
+import WordAudioControls from './shared/WordAudioControls';
 
 // Base url for the Azure TTS pronunciation clips ("<word>.mp3").
-const TTS_BASE = 'https://kphamazureblobstore.blob.core.windows.net/tts-audio/';
 
 // Read-only popup that just shows a word and its definition (used on repeat clicks of a marked
 // word, after the audio plays — no self-rating, so it doesn't disturb the SM-2 schedule).
@@ -19,13 +19,7 @@ export default function DefinitionPopup({ card, autoPlay, audioMissing, surfaceW
           )}
         </div>
         {/* Pronunciation audio — autoplays when the popup opens. */}
-        <audio
-          key={card.id}
-          src={`${TTS_BASE}${card.text}.mp3`}
-          autoPlay={autoPlay}
-          controls
-          className="w-full mb-3"
-        />
+        <WordAudioControls key={card.id} text={card.text} autoPlay={autoPlay} className="w-full mb-3" />
 
         {audioMissing && (
           <p className="mb-3 text-center text-sm text-amber-700">

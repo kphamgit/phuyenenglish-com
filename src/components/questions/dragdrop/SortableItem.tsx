@@ -2,6 +2,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
+import { playWord } from "../../shared/wordAudio";
 
 /*
 export interface ItemProps {
@@ -71,14 +72,7 @@ export default function SortableItem(props: SortableItemProps) {
     //console.log("in SortableItem handleItemClick, calling parent function from container");
     //console.log("******* Playing audio for label: ", props.label);
     // console.log("******* Playing audio for label: ", props.label, " language: ", props.language);
-    let audioUrl =`https://kphamazureblobstore.blob.core.windows.net/tts-audio/${props.label}.mp3`;
-    if (props.language === "fr") {
-      audioUrl = `https://kphamazureblobstore.blob.core.windows.net/tts-audio/fr_${props.label}.mp3`;
-    }
-      const audio = new Audio(audioUrl);
-      audio.play().catch((error) => {
-          console.error("Error playing audio:", error);
-      });
+    playWord(props.label, { language: props.language });
     props.parent_function?.(props.id);
     //setDestination((prev) => [...prev, item]);
     // find the item in the source array using its array index and set its isActive to false

@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import api from '../api';
+import { playWord } from './shared/wordAudio';
 
 // Base url for the Azure TTS pronunciation clips ("<word>.mp3").
-const TTS_BASE = 'https://kphamazureblobstore.blob.core.windows.net/tts-audio/';
 
 // Longest we wait for the word's audio before showing the options anyway (e.g. a long clip
 // or one that never fires "ended"). The answer clock only starts once the options appear.
@@ -149,7 +149,6 @@ export default function CardReview({ onComplete }: CardReviewProps) {
 // One card: audio first, then the timed multiple-choice question, then the result.
 // Mounted fresh for every card (keyed by the parent), so all state starts clean.
 function CardQuestion({ card, limits, onNext }: { card: QueueCard; limits: Limits; onNext: (lapsed: boolean) => void }) {
-  const audioUrl = `${TTS_BASE}${card.text}.mp3`;
   const [question, setQuestion] = useState<Question | null>(
     card.nonce && card.options ? { nonce: card.nonce, options: card.options } : null
   );
@@ -179,17 +178,15 @@ function CardQuestion({ card, limits, onNext }: { card: QueueCard; limits: Limit
   useEffect(() => {
     let done = false;
     const finish = () => { if (!done) { done = true; setAudioDone(true); } };
-    const audio = new Audio(audioUrl);
-    audio.onended = finish;
-    audio.onerror = finish;
-    audio.play().catch(finish);
+    const player = playWord(card.text);
+    player.done.then(finish);
     const safety = setTimeout(finish, AUDIO_MAX_WAIT_MS);
     return () => {
       done = true;
-      audio.pause();
+      player.stop();
       clearTimeout(safety);
     };
-  }, [audioUrl]);
+  }, [card.text]);
 
   const submit = async (choice: string) => {
     if (answeredRef.current || !question) return;
@@ -205,7 +202,7 @@ function CardQuestion({ card, limits, onNext }: { card: QueueCard; limits: Limit
         chosen_definition: question.options.find((o) => o.key === choice)?.definition ?? '',
       });
       setResult(res.data);
-      new Audio(audioUrl).play().catch(() => {});   // hear the word again with its meaning
+      playWord(card.text);   // hear the word again with its meaning
     } catch (err) {
       console.error('Error submitting card answer:', err);
       setFailed(true);
@@ -258,7 +255,7 @@ function CardQuestion({ card, limits, onNext }: { card: QueueCard; limits: Limit
           <span className="italic text-sm text-indigo-600">{card.part_of_speech}</span>
         )}
         <button
-          onClick={() => new Audio(audioUrl).play().catch(() => {})}
+          onClick={() => { playWord(card.text); }}
           aria-label="Play pronunciation"
           className="ml-2 text-gray-500 hover:text-gray-800"
         >

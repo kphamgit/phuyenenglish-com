@@ -3,6 +3,7 @@ import { renderVietPron } from "./vietPron";
 import { useSelector } from "react-redux";
 import { FaPlayCircle } from "react-icons/fa";
 import api from "../api";
+import { dictionaryPlayer } from "./shared/wordAudio";
 import DictionaryEditModal from "./DictionaryEditModal";
 
 // --- Shape of the /english/read-dictionary/ response (array of matching entries) ---
@@ -45,6 +46,8 @@ const parseVietProns = (raw: string | null | undefined): string[] => {
 export interface DictEntry {
   head_word: string;
   hyphenated?: string; // syllable-hyphenated form of the head word (e.g. "dic-tio-nar-y")
+  audio_voices?: string[]; // voice folders the word has ElevenLabs audio in (see shared/wordAudio.ts)
+  audio_key?: string;      // the word's audio file name
   source: string;
   part_of_speeches?: DictPartOfSpeech[];
 }
@@ -123,8 +126,8 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
       .finally(() => setLoading(false));
   };
 
-  // Create a not-found word in the local dictionary, then display it and auto-generate its
-  // Azure audio (default voice, normal + slow) for each part of speech.
+  // Create a not-found word in the local dictionary, then display it and make its audio in the
+  // default ElevenLabs voice (Matilda, normal + slow; shared by every part of speech).
   const createWord = () => {
     const w = (notFoundWord || "").trim();
     if (!w) return;
@@ -139,23 +142,13 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
         const data = res.data as DictEntry[];
         setEntries(data);
         setNotFoundWord(null);
-        // Fire default audio for each POS, then refresh so the Play buttons appear.
-        const jobs: Promise<unknown>[] = [];
-        data.forEach((entry) =>
-          (entry.part_of_speeches || []).forEach((pos) => {
-            if (pos.id != null) {
-              jobs.push(
-                api.post("/api/create-azure-audio/", { pos_id: pos.id, text: entry.head_word, pron: "" }).catch(() => {})
-              );
-            }
-          })
-        );
-        if (jobs.length) {
-          Promise.all(jobs).then(() => {
-            api.post("/english/read-dictionary/", { word: w, source, user_name: name })
-              .then((r) => setEntries(r.data as DictEntry[]))
-              .catch(() => {});
-          });
+        // Make the word's audio, then refresh so the Play buttons appear.
+        const headWord = data[0]?.head_word;
+        if (headWord) {
+          api.post("/english/word_audio/", { word: headWord })
+            .then(() => api.post("/english/read-dictionary/", { word: w, source, user_name: name }))
+            .then((r) => setEntries(r.data as DictEntry[]))
+            .catch((err) => console.error("Creating the word's audio failed:", err));
         }
       })
       .catch((err) => {
@@ -203,22 +196,6 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
 
   // Teachers get a larger, wider results panel (they scan/curate more than students).
   const isTeacher = mode === "teacher";
-
-  // Play a part of speech's pronunciation at normal speed, then automatically again slowly.
-  // The backend stored the normal blob name on the POS (audio_blob) and also generated a natural
-  // slow re-synthesis at "slow_<audio_blob>.mp3", so both names are known without any hashing.
-  const playPos = (audioBlob: string) => {
-    const base = "https://kphamazureblobstore.blob.core.windows.net/tts-audio/";
-    const normal = new Audio(`${base}${audioBlob}.mp3`);
-    normal.onended = () => {
-      // Short pause, then the slow version at true speed (it's already slowed server-side).
-      setTimeout(() => {
-        const slow = new Audio(`${base}slow_${audioBlob}.mp3`);
-        slow.play().catch(() => {});
-      }, 250);
-    };
-    normal.play().catch(() => {});
-  };
 
   return (
     <div className="relative flex items-center gap-2">
@@ -319,9 +296,9 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
                     <span className={`italic text-indigo-700 ${isTeacher ? "text-base" : "text-sm"}`}>{pos.name}</span>
                   )}
                   {/* Play this part of speech's pronunciation (teacher and student), if audio exists. */}
-                  {pos.audio_blob && (
+                  {dictionaryPlayer(entry, pos) && (
                     <button
-                      onClick={() => playPos(pos.audio_blob!)}
+                      onClick={() => dictionaryPlayer(entry, pos)?.()}
                       title="Play pronunciation"
                       aria-label="Play pronunciation"
                       className="ml-2 align-middle bg-blue-600 hover:bg-blue-700 text-white rounded-full p-0.5 leading-none"

@@ -13,8 +13,9 @@ import ScoreBoard from "./ScoreBoard";
 import Navbar from "../components/Navbar";
 import DictionaryLookup from "../components/DictionaryLookup";
 import TeacherUtils from "../components/TeacherUtils";
+import Shadowing from "../components/Shadowing";
 
-type TeacherTab = "control" | "navbar" | "utils";
+type TeacherTab = "control" | "navbar" | "utils" | "shadowing";
 
 function HomeTeacher() {
 
@@ -40,7 +41,9 @@ function HomeTeacher() {
 
     return (
 
-        <div className="grid grid-cols-[2fr_1fr] gap-4">
+        <div className="grid grid-cols-[1fr_calc((100%_-_1rem)/3_-_50px)] gap-4">
+            {/* Right column (ScoreBoard): a third of the width minus 50px; the left column takes the rest.
+                The teacher's chat box (ChatPage) is sized to fit inside it: keep the two in step. */}
 
             <div className="bg-blue-300 col-span-1">
                 {/* Tabs */}
@@ -57,6 +60,9 @@ function HomeTeacher() {
                     <button className={tabClass("utils")} onClick={() => setActiveTab("utils")}>
                         Utils
                     </button>
+                    <button className={tabClass("shadowing")} onClick={() => setActiveTab("shadowing")}>
+                        Speaking
+                    </button>
                     <div className="ml-auto pb-2">
                         <DictionaryLookup mode="teacher" />
                     </div>
@@ -71,9 +77,14 @@ function HomeTeacher() {
                         {/* Nested route content (e.g. Category) belongs to the Navbar browsing flow. */}
                         <Outlet />
                     </>
-                ) : (
+                ) : activeTab === "utils" ? (
                     <TeacherUtils />
-                )}
+                ) : null}
+                {/* Kept mounted (only hidden) so a sentence, its reference audio and test recordings
+                    survive switching tabs. */}
+                <div className={activeTab === "shadowing" ? "" : "hidden"}>
+                    <Shadowing />
+                </div>
             </div>
             <div className="bg-green-300 col-span-1">
                 <ScoreBoard

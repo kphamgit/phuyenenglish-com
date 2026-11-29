@@ -1,3 +1,5 @@
+import WordAudioControls from './shared/WordAudioControls';
+
 export interface ReviewCard {
   id: number;
   text: string;            // front (the word)
@@ -5,8 +7,6 @@ export interface ReviewCard {
   part_of_speech?: string; // e.g. "verb", "noun"
 }
 
-// Base url for the Azure TTS pronunciation clips ("<word>.mp3").
-const TTS_BASE = 'https://kphamazureblobstore.blob.core.windows.net/tts-audio/';
 
 // Shown the first time a student clicks a marked word (it was just added to their review).
 // They've only just met the word, so this is a study card, not a test: it shows the
@@ -45,13 +45,7 @@ export default function SingleCardReview({
         </div>
 
         {/* Pronunciation audio — autoplays when the card opens. */}
-        <audio
-          key={card.id}
-          src={`${TTS_BASE}${card.text}.mp3`}
-          autoPlay={autoPlay}
-          controls
-          className="w-full mb-4"
-        />
+        <WordAudioControls key={card.id} text={card.text} autoPlay={autoPlay} className="w-full mb-4" />
 
         {audioMissing && (
           <p className="mb-4 text-center text-sm text-amber-700">

@@ -89,10 +89,12 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
         <div className="flex flex-col items-center my-4">
             <div className="w-full max-w-4xl bg-teal-50 border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col gap-3">
                 <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold text-center">
-                    {prompt.audio_url ? "Shadowing: listen, then repeat" : "Shadowing: say the sentence"}
+                    {prompt.mode === "speaking"
+                        ? "Speaking: say the sentence"
+                        : prompt.audio_url ? "Shadowing: listen, then repeat" : "Shadowing: say the sentence"}
                 </p>
                 {/* No reference voice for a connected-speech-only exercise. */}
-                {prompt.audio_url && <ReferencePlayButton src={prompt.audio_url} />}
+                {prompt.mode !== "speaking" && prompt.audio_url && <ReferencePlayButton src={prompt.audio_url} />}
                 <TargetedSentence
                     sentence={prompt.sentence}
                     stressWords={prompt.stress_words}

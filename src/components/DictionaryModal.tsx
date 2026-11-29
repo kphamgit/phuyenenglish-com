@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FaPlayCircle } from "react-icons/fa";
 import api from "../api";
+import { dictionaryPlayer } from "./shared/wordAudio";
 
 // --- Shape of the /english/read-dictionary/ response (array of matching entries) ---
 interface DictExample {
@@ -22,6 +23,8 @@ interface DictPartOfSpeech {
 }
 interface DictEntry {
   head_word: string;
+  audio_voices?: string[]; // voice folders the word has ElevenLabs audio in (see shared/wordAudio.ts)
+  audio_key?: string;      // the word's audio file name
   source: string;
   part_of_speeches?: DictPartOfSpeech[];
 }
@@ -82,19 +85,6 @@ export default function DictionaryModal({
       .finally(() => setLoading(false));
   }, [word]);
 
-  // Play a part of speech's pronunciation at normal speed, then automatically again slowly.
-  const playPos = (audioBlob: string) => {
-    const base = "https://kphamazureblobstore.blob.core.windows.net/tts-audio/";
-    const normal = new Audio(`${base}${audioBlob}.mp3`);
-    normal.onended = () => {
-      setTimeout(() => {
-        const slow = new Audio(`${base}slow_${audioBlob}.mp3`);
-        slow.play().catch(() => {});
-      }, 250);
-    };
-    normal.play().catch(() => {});
-  };
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
@@ -120,9 +110,9 @@ export default function DictionaryModal({
             {entry.part_of_speeches?.map((pos, pi) => (
               <div key={pi} className="mt-1">
                 {pos.name && <span className="italic text-sm text-indigo-700">{pos.name}</span>}
-                {pos.audio_blob && (
+                {dictionaryPlayer(entry, pos) && (
                   <button
-                    onClick={() => playPos(pos.audio_blob!)}
+                    onClick={() => dictionaryPlayer(entry, pos)?.()}
                     title="Play pronunciation"
                     aria-label="Play pronunciation"
                     className="ml-2 align-middle text-green-600 hover:text-green-700"

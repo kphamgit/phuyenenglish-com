@@ -1,4 +1,5 @@
 import {type MouseEventHandler, useRef, useState} from 'react'
+import { playWord } from '../shared/wordAudio'
 //import { useAppDispatch } from '../../redux/store';
 //import { MyProps } from './WordsSelect';
 //import { setAnswerArray } from '../../redux/answerarray.js'
@@ -73,12 +74,8 @@ function WordSelect(props: WordSelectProps ) {
             props.addWordToAnswer(clicked_el.textContent!)
             
         }
-        // play microsoft speech audio for the clicked word
-        const audioUrl =`https://kphamazureblobstore.blob.core.windows.net/tts-audio/${clicked_el.textContent}.mp3`;
-        const audio = new Audio(audioUrl);
-        audio.play().catch((error) => {
-            console.error("Error playing audio:", error);
-        });
+        // play the clicked word (Matilda, or the older Azure voice when she has none yet)
+        playWord(clicked_el.textContent ?? '')
         
     }
     

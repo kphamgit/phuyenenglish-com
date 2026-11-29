@@ -36,6 +36,7 @@ import StudentShadowing from "../components/shadowing/StudentShadowing";
 import type { ShadowingPrompt } from "../components/shadowing/evaluation";
 import { ttsTextOf, playPromptTts, stripSsml, shouldSkipTts } from "../components/chat/tts";
 import { renderVietPron } from "../components/vietPron";
+import { playWord } from "../components/shared/wordAudio";
 
 type HomeTab = "playground" | "quizzes";
 
@@ -219,7 +220,7 @@ function HomeStudent() {
         if (c.shadowing) setShadowingPrompt(c.shadowing);
     };
 
-    // A recording prompt is spoken when it's shown (unless it has a pronunciation help or no audio).
+    // A recording prompt is spoken when it's shown (unless it has a pronunciation help).
     const speakPrompt = (r: ActivityContent["recording"]) => {
         if (r && !r.skipTts) playPromptTts(ttsTextOf(r.raw), r.voice);
     };
@@ -353,9 +354,9 @@ function HomeStudent() {
             if (data.user_name !== name && text.trim().startsWith("SR")) {
                 const withoutSR = text.trim().replace(/^SR\s*/, '');
                 const display = stripSsml(withoutSR);
-                // A "/.../" pronunciation help means this isn't a plain sentence to speak; an
-                // "SR No Audio" prompt (no_audio) is never spoken either. The mic is enabled regardless.
-                const skipTts = shouldSkipTts(display) || !!data.no_audio;
+                // A "/.../" pronunciation help means this isn't a plain sentence to speak. The mic
+                // is enabled regardless.
+                const skipTts = shouldSkipTts(display);
                 // prompt: SSML tags stripped, for display; raw: kept for TTS (Google TTS reads the
                 // SSML). Spoken when shown: now, or when the student accepts it.
                 arrive("recording", { recording: { prompt: display, raw: withoutSR, voice: data.voice, skipTts } });
@@ -375,9 +376,6 @@ function HomeStudent() {
     // sense — add that card to the review queue. First click: show the review flashcard. Repeat
     // clicks (already in review): just show the definition once the audio finishes.
     const handleMarkedWordClick = (word: Pick<MarkedWord, "text" | "sense_id">) => {
-        const audioUrl = `https://kphamazureblobstore.blob.core.windows.net/tts-audio/${word.text}.mp3`;
-        const audio = new Audio(audioUrl);
-        audio.playbackRate = 0.85; // 1 = normal, < 1 = slower
 
         // The panel opens once we have BOTH the card (from the API) and the surface audio's outcome
         // (finished playing, or no file). With no audio the panel STILL opens, just with a warning.
@@ -395,9 +393,8 @@ function HomeStudent() {
             else setDefinitionCard(payload);
         };
 
-        audio.onended = () => { audioOutcome = "ended"; maybeShow(); };
-        audio.onerror = () => { if (audioOutcome === null) { audioOutcome = "missing"; maybeShow(); } };
-        audio.play().catch(() => { if (audioOutcome === null) { audioOutcome = "missing"; maybeShow(); } });
+        // Matilda's audio, or the older Azure voice when she has none yet; "missing" when neither plays.
+        playWord(word.text, { playbackRate: 0.85 }).done.then((outcome) => { audioOutcome = outcome; maybeShow(); });
 
         if (word.sense_id != null) {
             api.post<ReviewCard & { created: boolean }>(`/api/cards/from-sense/${word.sense_id}/add-to-review/`)

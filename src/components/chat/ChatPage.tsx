@@ -4,8 +4,6 @@ import ChatBody from './ChatBody';
 import { useWebSocket } from '../context/WebSocketContext';
 import { useSelector } from 'react-redux';
 import { FaAngleDoubleRight } from 'react-icons/fa';
-import { NEURAL2_VOICES } from './tts';
-import SsmlConvertModal from './SsmlConvertModal';
 import type { WebSocketMessageProps } from '../shared/types';
 //import type { WebSocketMessageProps } from '../shared/types';
 //import type { RootState } from '../../redux/store';
@@ -31,7 +29,6 @@ export interface ChatProps {
     user_name: string;
     audio_url?: string; // presigned S3 url of a recorded voice answer (for the teacher to replay)
     voice?: string; // SR prompts: the Neural2 voice chosen for TTS playback (so Play isn't random)
-    no_audio?: boolean; // SR prompts sent with "SR No Audio": no TTS for the student (no auto-play, no Play)
   }
 
 // Vietnamese-specific letters (đ ă ơ ư, â ê ô, and every tone-marked vowel). English never uses
@@ -52,12 +49,6 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
     // Inline error shown under the composer when a student tries to send non-English text.
     const [langError, setLangError] = useState<string | null>(null);
 
-    // Teacher-only: the Neural2 voice attached to an SR prompt, so the student always hears the
-    // same voice for that message (instead of a random one per Play click).
-    const [srVoice, setSrVoice] = useState<string>('en-US-Neural2-F');
-
-    // Teacher-only: SSML Convert modal (sentence -> clickable word buttons).
-    const [showSsmlModal, setShowSsmlModal] = useState(false);
 
     const {websocketRef, eventEmitter} = useWebSocket();
     
@@ -78,7 +69,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
         const history: ChatProps[] = (data.content as WebSocketMessageProps[])
           // SR prompts from others are shown by HomeStudent, not the chat box (same as live chat)
           .filter((m) => m.user_name === name || !(m.content ?? '').toString().trim().startsWith("SR"))
-          .map((m) => ({ id: m.id, text: m.content, user_name: m.user_name, audio_url: m.audio_url, voice: m.voice, no_audio: m.no_audio }));
+          .map((m) => ({ id: m.id, text: m.content, user_name: m.user_name, audio_url: m.audio_url, voice: m.voice }));
         setIncomingMessages(history);
       };
       eventEmitter?.on("message", handleMessage);
@@ -152,7 +143,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
     // Send an arbitrary piece of text as a chat message. `audioUrl` (optional) is the S3 link of a
     // recorded voice answer, so the teacher can replay it. `echoLocally` controls whether the sender
     // also sees the message in their own chat body.
-    const sendText = (text: string, echoLocally: boolean = true, audioUrl?: string, voice?: string, noAudio?: boolean) => {
+    const sendText = (text: string, echoLocally: boolean = true, audioUrl?: string, voice?: string) => {
       if (!text || text.trim().length === 0) return;
       if (!websocketRef.current || websocketRef.current.readyState !== WebSocket.OPEN) {
         alert('ChatPage: WebSocket is not connected');
@@ -164,13 +155,12 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
         user_name: name, // You can replace this with the actual user name from your state
         audio_url: audioUrl, // forwarded verbatim by the ws-server's general broadcast
         voice, // SR prompts carry the teacher's chosen Neural2 voice (also forwarded verbatim)
-        no_audio: noAudio, // "SR No Audio": the student gets the prompt + mic, but no TTS
       };
       websocketRef.current.send(JSON.stringify(messageToSend));
       if (echoLocally) {
         setIncomingMessages((prevMessages) => [
           ...prevMessages,
-          { text, user_name: name, audio_url: audioUrl, voice, no_audio: noAudio },
+          { text, user_name: name, audio_url: audioUrl, voice },
         ]);
       }
     };
@@ -195,25 +185,12 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
       clearComposer();
     };
 
-    // Teacher-only: prepend "SR" so the student is forced to answer by voice. The chosen Neural2
-    // voice rides along so the student hears that same voice on every playback.
-    const sendSRMessage = () => {
-      const srText = outgoingMessage.trim() ? `SR ${outgoingMessage.trim()}` : 'SR';
-      sendText(srText, true, undefined, srVoice);
-      clearComposer();
-    };
-
-    // Teacher-only: like Send SR, but the student hears no audio (no auto-play, no Play button);
-    // the mic is still enabled so they can record and send back an answer.
-    const sendSRNoAudioMessage = () => {
-      const srText = outgoingMessage.trim() ? `SR ${outgoingMessage.trim()}` : 'SR';
-      sendText(srText, true, undefined, undefined, true);
-      clearComposer();
-    };
-
+    // The teacher's box stays inside HomeTeacher's right column (ScoreBoard): that column is
+    // calc((100% - 1rem)/3 - 50px) of the page (keep the two in step), less the box's 15px right
+    // offset and a 10px margin on its left, so 75px; at most 440px.
     return (
       <div
-        className={`absolute bottom-[15px] right-[15px] bg-white shadow-lg border border-gray-300 rounded-lg ${isStudent ? 'w-[334px]' : 'w-[440px]'} ${isStudent ? 'h-[268px]' : 'h-[340px]'} flex flex-col z-20`}
+        className={`absolute bottom-[15px] right-[15px] bg-white shadow-lg border border-gray-300 rounded-lg ${isStudent ? 'w-[334px]' : 'w-[min(440px,calc((100%_-_1rem)/3_-_75px))]'} ${isStudent ? 'h-[268px]' : 'h-[340px]'} flex flex-col z-20`}
       >
           {/* Close arrow — sticks to the right edge of the chat window */}
           <button
@@ -237,7 +214,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
                 <textarea
                   className="w-full bg-gray-200 text-black p-2 rounded-md text-sm resize-none"
                   rows={isStudent ? 2 : 3}
-                  placeholder={isStudent ? "Type your message…" : "Type a message or paste SSML (<speak>…</speak>)…"}
+                  placeholder="Type your message…"
                   value={outgoingMessage}
                   onChange={(e) => { setOutgoingMessage(e.target.value); if (langError) setLangError(null); }}
                 />
@@ -251,46 +228,11 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
                   >
                     Send
                   </button>
-                  {/* Teacher-only: voice picker + Send SR */}
-                  {!isStudent && (
-                    <>
-                      <select
-                        value={srVoice}
-                        onChange={(e) => setSrVoice(e.target.value)}
-                        title="Voice for the SR prompt"
-                        className="flex-1 bg-gray-200 text-black text-sm p-1 rounded-md"
-                      >
-                        {NEURAL2_VOICES.map((v) => (
-                          <option key={v} value={v}>{v.replace('en-US-Neural2-', 'Voice ')}</option>
-                        ))}
-                      </select>
-                      <button
-                        className="bg-teal-600 text-white px-3 py-1 rounded-md hover:bg-teal-700 text-sm"
-                        onClick={() => setShowSsmlModal(true)}
-                      >
-                        SSML Convert
-                      </button>
-                      <button
-                        className="bg-purple-600 text-white px-3 py-1 rounded-md hover:bg-purple-700 text-sm"
-                        onClick={sendSRMessage}
-                      >
-                        Send SR
-                      </button>
-                      <button
-                        className="bg-purple-400 text-white px-3 py-1 rounded-md hover:bg-purple-500 text-sm"
-                        onClick={sendSRNoAudioMessage}
-                        title="Send an SR prompt without audio — the student only reads it and records an answer"
-                      >
-                        SR No Audio
-                      </button>
-                    </>
-                  )}
                 </div>
               </div>
             </div>
           </>
 
-        {showSsmlModal && <SsmlConvertModal onClose={() => setShowSsmlModal(false)} />}
       </div>
     );
   };

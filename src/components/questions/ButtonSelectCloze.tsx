@@ -1,5 +1,6 @@
 import React, { useImperativeHandle, useMemo, useState } from 'react';
 import type { ChildRef } from '../TakeQuiz';
+import { playWord } from '../shared/wordAudio';
 
 type SentenceToken =
   | { type: 'text'; content: string }
@@ -31,10 +32,7 @@ const parseSentence = (content: string | undefined): SentenceToken[] => {
 };
 
 const playWordAudio = (text: string, content_language: string) => {
-  const prefix = content_language === 'fr' ? 'fr_' : '';
-  const audio = new Audio(`https://kphamazureblobstore.blob.core.windows.net/tts-audio/${prefix}${text}.mp3`);
-  audio.playbackRate = 0.85; // 1 = normal, < 1 = slower, > 1 = faster
-  audio.play().catch(() => {});
+  playWord(text, { language: content_language, playbackRate: 0.85 }); // < 1 = slower
 };
 
 // Button-select cloze (format 2): each blank is a plain underline

@@ -11,7 +11,6 @@ import 'react-toastify/dist/ReactToastify.css';
 import { useUserConnections } from "../components/context/UserConnectionsContext";
 import ListUsers from "./ListUsers";
 import DictionaryModal from "../components/DictionaryModal";
-import Shadowing from "../components/Shadowing";
 
 import { type QuizProps, type MarkedWord, type LiveTextMessage } from "../components/shared/types";
 
@@ -420,8 +419,8 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
             return;
         }
 
-        // Ensure each marked word (surface form) has Azure audio so the student can hear it on
-        // click. First ask the backend which words already have audio (one batch call), then only
+        // Ensure each marked word (surface form) has audio in the default ElevenLabs voice (Matilda,
+        // see components/shared/wordAudio.ts) so the student can hear it on click. First ask the backend which words already have audio (one batch call), then only
         // synthesize the missing ones — in small batches with allSettled so we stay polite to
         // Azure/the server and one failure doesn't abort the rest.
         const uniqueWords = [...new Set(marked.map((m) => m.text))];
@@ -430,12 +429,12 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
             let wordsToCreate = uniqueWords;
             try {
                 const res = await api.post<{ existing: string[] }>(
-                    "/api/audio/check-words/",
+                    "/english/word_audio/check/",
                     { words: uniqueWords }
                 );
                 const existing = new Set(res.data.existing);
                 wordsToCreate = uniqueWords.filter((w) => !existing.has(w));
-                console.log("[SendText] 5. POST /api/audio/check-words/", { words: uniqueWords }, "-> response:", res.data,
+                console.log("[SendText] 5. POST /english/word_audio/check/", { words: uniqueWords }, "-> response:", res.data,
                     "-> will create audio for:", wordsToCreate);
             } catch (err) {
                 console.error("Error checking existing audio:", err);
@@ -451,11 +450,8 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
             } else {
                 const BATCH_SIZE = 4; // max words synthesized at once
                 const failedWords: string[] = [];
-                // The normal clip is what the student hears on click (essential); slow is best-effort.
-                const createForWord = async (w: string) => {
-                    await api.post("/api/create-azure-audio/", { text: w, blob_name: w });
-                    await api.post("/api/create-azure-audio/", { text: w, blob_name: w, slow: true }).catch(() => {});
-                };
+                // One call makes both files (normal and slow); ones that already exist aren't made again.
+                const createForWord = (w: string) => api.post("/english/word_audio/", { word: w });
                 for (let i = 0; i < wordsToCreate.length; i += BATCH_SIZE) {
                     const batch = wordsToCreate.slice(i, i + BATCH_SIZE);
                     const results = await Promise.allSettled(batch.map(createForWord));
@@ -822,9 +818,6 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
                     </div>
                 )}
             </div>
-
-            {/* Generate a reference recording of a sentence (Google TTS) for shadowing practice. */}
-            <Shadowing />
 
             {dictToken && (
                 <DictionaryModal

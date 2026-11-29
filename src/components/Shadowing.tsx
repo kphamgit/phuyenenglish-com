@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../api";
 import { toast } from "react-toastify";
+import SsmlConvertModal from "./chat/SsmlConvertModal";
 import {
     DEFAULT_FALL_MATCH_RATIO,
     DEFAULT_RISE_MATCH_RATIO,
@@ -23,7 +24,7 @@ import { toWav16kMono, wavFileName } from "./shared/wav";
 // it with "Save Sentence" (/api/shadowing/save_sentence/: a kept audio in the library, see
 // english/audio.py in Django), or pick a kept one from the audio library (/english/audios/). Adapted from the reference part
 // of the VoiceAnalyzer1 tab in p2p-voice-chat-admin (VoiceAnalyzerPanel.tsx).
-// "Send to Students" (/api/shadowing/send/) shares the reference with the scoring options set
+// "Send For Shadowing" (/api/shadowing/send/) shares the reference with the scoring options set
 // here; each student records themselves repeating it and VoiceAnalyzer_Claude scores them.
 // "Test it yourself" (/api/shadowing/test/) lets the teacher record and be scored the same way,
 // with the same options, without sending anything to the students.
@@ -142,6 +143,7 @@ export default function Shadowing() {
     const [prosodyRate, setProsodyRate] = useState<(typeof PROSODY_RATES)[number]>("slow");
     const [pauseMs, setPauseMs] = useState(100);
     const [provider, setProvider] = useState<Provider>("elevenlabs");
+    const [showSsmlModal, setShowSsmlModal] = useState(false);
     // Voice picked per provider, so switching back keeps the earlier choice.
     const [voices, setVoices] = useState<Record<Provider, string>>(DEFAULT_VOICE);
     const voice = voices[provider];
@@ -245,7 +247,8 @@ export default function Shadowing() {
 
     // The exercise last sent from this page (reloads the results list).
     const [sentId, setSentId] = useState<string | undefined>(undefined);
-    const [sending, setSending] = useState(false);
+    // Which Send button is in flight ("shadowing" / "speaking"), null when none.
+    const [sending, setSending] = useState<"shadowing" | "speaking" | null>(null);
 
     // Teacher's own test take and its scores.
     const recorder = useRecorder();
@@ -623,9 +626,11 @@ export default function Shadowing() {
 
     // With a reference: it's sent too. Without one (connected speech only): just the sentence.
     const canSend = (referenceReady || (connectedSpeechOnly && text !== "")) && !targetedMissing && !nothingChecked;
-    const sendToStudents = async () => {
+    // mode "speaking" (Send For Speaking): the same exercise, but the students get no Play button
+    // (they say the sentence without hearing it); the reference is still used for scoring.
+    const sendToStudents = async (mode: "shadowing" | "speaking") => {
         if (!canSend || sending) return;
-        setSending(true);
+        setSending(mode);
         setError(null);
         try {
             const form = new FormData();
@@ -638,6 +643,7 @@ export default function Shadowing() {
                 form.append("sentence", text);
             }
             appendOptions(form);
+            form.append("mode", mode);
             const res = await api.post("/api/shadowing/send/", form);
             setSentId(res.data.shadowing_id);
         } catch (err) {
@@ -645,13 +651,13 @@ export default function Shadowing() {
             const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
             setError(message ? `Sending failed: ${message}` : "Sending to students failed.");
         } finally {
-            setSending(false);
+            setSending(null);
         }
     };
 
     return (
         <div className="mt-10 bg-gray-200 p-3 rounded-md flex flex-col gap-3">
-            <h3 className="text-lg font-bold">Shadowing</h3>
+            <h3 className="text-lg font-bold">Speaking</h3>
             {/* Reference Audio: a sentence saved in S3, or a new one made with a TTS provider. */}
             <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
                 <legend className="px-1 text-sm font-semibold">Reference Audio</legend>
@@ -895,6 +901,16 @@ export default function Shadowing() {
                         </label>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
+                        {/* Only Neural2 voices accept SSML (Chirp 3 HD, ElevenLabs and Polly here don't). */}
+                        {provider === "google_neural" && (
+                            <button
+                                type="button"
+                                onClick={() => setShowSsmlModal(true)}
+                                className="text-white bg-teal-600 p-2 rounded-md hover:bg-teal-700"
+                            >
+                                SSML Convert
+                            </button>
+                        )}
                         <button
                             onClick={() => void generate()}
                             disabled={!text || generating || (provider === "elevenlabs" && elevenVoices.length === 0)}
@@ -964,7 +980,7 @@ export default function Shadowing() {
                 )}
             </fieldset>
 
-            {/* Scoring options (used by Send to Students and Test it yourself), in two sections:
+            {/* Scoring options (used by Send For Shadowing and Test it yourself), in two sections:
                 Connected Speech (the student's recording only) and Word Stress (uses the reference). */}
             <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
                 <legend className="px-1 text-sm font-semibold">Connected Speech</legend>
@@ -1234,13 +1250,24 @@ export default function Shadowing() {
                 <legend className="px-1 text-sm font-semibold">Send to Students</legend>
                 <div className="flex flex-wrap items-center gap-3">
                     <button
-                        onClick={() => void sendToStudents()}
-                        disabled={!canSend || sending}
+                        onClick={() => void sendToStudents("shadowing")}
+                        disabled={!canSend || sending !== null}
                         className={`text-white bg-green-600 p-2 rounded-md hover:bg-green-800 ${
-                            !canSend || sending ? "opacity-50 cursor-not-allowed" : ""
+                            !canSend || sending !== null ? "opacity-50 cursor-not-allowed" : ""
                         }`}
                     >
-                        {sending ? "Sending…" : "Send to Students"}
+                        {sending === "shadowing" ? "Sending…" : "Send For Shadowing"}
+                    </button>
+                    {/* Same exercise, but the students don't hear the reference (no Play button). */}
+                    <button
+                        onClick={() => void sendToStudents("speaking")}
+                        disabled={!canSend || sending !== null}
+                        title="The students see the sentence and record it, without hearing the reference audio."
+                        className={`text-white bg-teal-600 p-2 rounded-md hover:bg-teal-800 ${
+                            !canSend || sending !== null ? "opacity-50 cursor-not-allowed" : ""
+                        }`}
+                    >
+                        {sending === "speaking" ? "Sending…" : "Send For Speaking"}
                     </button>
                     {!referenceReady && !connectedSpeechOnly && (
                         <span className="text-sm text-gray-600">
@@ -1371,6 +1398,7 @@ export default function Shadowing() {
 
             {/* Where the scores are listed for now (the section is self-contained, so it can move). */}
             <ShadowingResults shadowingId={sentId} />
+            {showSsmlModal && <SsmlConvertModal onClose={() => setShowSsmlModal(false)} />}
         </div>
     );
 }
@@ -1392,7 +1420,7 @@ function ScoringHelp({ onClose }: { onClose: () => void }) {
                     These settings decide how a recording is scored: <strong>Word Stress</strong> compares it with
                     the reference; <strong>Connected Speech</strong> checks the student's recording on its own. They apply in two
                     places: when you score your own recording with <strong>Test it yourself</strong>, and when you
-                    click <strong>Send to Students</strong>. So a test shows you exactly how your students will be
+                    click <strong>Send For Shadowing</strong>. So a test shows you exactly how your students will be
                     scored with the same settings. When you send, the settings are saved with that exercise.
                     Changing them afterwards affects your next test and your next exercise, but not an exercise
                     that's already been sent.

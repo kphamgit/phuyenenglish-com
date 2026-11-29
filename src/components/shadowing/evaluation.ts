@@ -225,6 +225,9 @@ export interface ShadowingPrompt {
   // presigned S3 url of the reference (valid for an hour); null for a connected-speech-only
   // exercise sent without a reference voice (nothing to listen to)
   audio_url: string | null;
+  // "speaking" (Send For Speaking): no reference to hear (audio_url is null); the student says
+  // the sentence on their own. Missing on older messages = "shadowing".
+  mode?: "shadowing" | "speaking";
   stress_words?: string[]; // lower case: the words whose melody is checked
   connected_words?: string[]; // lower case: the targeted words, each should link to the next word
   helper_words?: Record<string, string>; // the teacher's Helper Words by targeted word, e.g. {have: "vờ"}

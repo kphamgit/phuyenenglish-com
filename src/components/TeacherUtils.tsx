@@ -1,7 +1,7 @@
 import { useState } from "react";
 import api from "../api";
 
-// Teacher utilities panel (Utils tab). For now: generate an Azure TTS audio clip for a word.
+// Teacher utilities panel (Utils tab). For now: make a word's audio in the default ElevenLabs voice.
 export default function TeacherUtils() {
   const [word, setWord] = useState("");
   const [creating, setCreating] = useState(false);
@@ -17,25 +17,18 @@ export default function TeacherUtils() {
     setSlowUrl(null);
     setAlreadyExisted(false);
     try {
-      // Pass blob_name so it's saved as "<word>.mp3" (the name the rest of the app plays),
-      // not the backend's "default_name" fallback.
-      // 1) Normal speed -> "<word>.mp3"
-      const normalRes = await api.post<{ audio_url: string; blob_name: string; existed: boolean }>(
-        "/api/create-azure-audio/",
-        { text, blob_name: text }
+      // Both files in the default ElevenLabs voice (Matilda): normal and slow. A file that already
+      // exists is kept, not made again.
+      const res = await api.post<{ normal_url: string; slow_url: string; created: string[] }>(
+        "/english/word_audio/",
+        { word: text }
       );
-      // 2) Slow speed -> "slow_<word>.mp3"
-      const slowRes = await api.post<{ audio_url: string; blob_name: string; existed: boolean }>(
-        "/api/create-azure-audio/",
-        { text, blob_name: text, slow: true }
-      );
-      setNormalUrl(normalRes.data.audio_url);
-      setSlowUrl(slowRes.data.audio_url);
-      // The clip already existed and was NOT regenerated (either version already present).
-      setAlreadyExisted(normalRes.data.existed || slowRes.data.existed);
+      setNormalUrl(res.data.normal_url);
+      setSlowUrl(res.data.slow_url);
+      setAlreadyExisted(res.data.created.length === 0);
     } catch (err) {
-      console.error("Error creating Azure audio:", err);
-      alert("Could not create Azure audio.");
+      console.error("Error creating the audio:", err);
+      alert("Could not create the audio.");
     } finally {
       setCreating(false);
     }
@@ -47,9 +40,9 @@ export default function TeacherUtils() {
 
   return (
     <div className="m-4 p-4 bg-white rounded-md min-h-40">
-      <h3 className="text-lg font-bold mb-2">Create Azure Audio</h3>
+      <h3 className="text-lg font-bold mb-2">Create Word Audio (Matilda)</h3>
       <p className="text-sm text-gray-600 mb-2">
-        Creates two versions of the audio for the word: normal speed and a slow version.
+        Creates two versions of the word in Matilda's voice (ElevenLabs): normal speed and slow.
       </p>
       <div className="flex items-center gap-2">
         <input
@@ -66,7 +59,7 @@ export default function TeacherUtils() {
             !word.trim() || creating ? "opacity-50 cursor-not-allowed" : ""
           }`}
         >
-          {creating ? "Creating..." : "Create Azure Audio"}
+          {creating ? "Creating..." : "Create Audio"}
         </button>
       </div>
 
