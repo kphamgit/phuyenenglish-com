@@ -85,23 +85,28 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
         );
     }
 
+    const speaking = prompt.mode === "speaking";
+
     return (
         <div className="flex flex-col items-center my-4">
             <div className="w-full max-w-4xl bg-teal-50 border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col gap-3">
                 <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold text-center">
-                    {prompt.mode === "speaking"
+                    {speaking
                         ? "Speaking: say the sentence"
                         : prompt.audio_url ? "Shadowing: listen, then repeat" : "Shadowing: say the sentence"}
                 </p>
                 {/* No reference voice for a connected-speech-only exercise. */}
-                {prompt.mode !== "speaking" && prompt.audio_url && <ReferencePlayButton src={prompt.audio_url} />}
+                {!speaking && prompt.audio_url && <ReferencePlayButton src={prompt.audio_url} />}
+                {/* Speaking: no help beyond the sentence and its stress marks: no Vietnamese
+                    pronunciation code and no linking arches / helper words (Django leaves them
+                    out too; this also covers an older server that still sends them). */}
                 <TargetedSentence
                     sentence={prompt.sentence}
                     stressWords={prompt.stress_words}
-                    connectedWords={prompt.connected_words}
-                    helperWords={prompt.helper_words}
-                    sentenceViet={prompt.sentence_viet}
-                    sentenceVietWords={prompt.sentence_viet_words}
+                    connectedWords={speaking ? undefined : prompt.connected_words}
+                    helperWords={speaking ? undefined : prompt.helper_words}
+                    sentenceViet={speaking ? undefined : prompt.sentence_viet}
+                    sentenceVietWords={speaking ? undefined : prompt.sentence_viet_words}
                     connectedNote={CONNECTED_NOTE}
                     className="text-xl font-bold text-teal-900 leading-loose text-center"
                 />
