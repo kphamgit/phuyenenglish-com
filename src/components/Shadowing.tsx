@@ -323,6 +323,18 @@ export default function Shadowing() {
     };
     // A word button puts the word in the first empty field (or a new one), or takes its field out
     // if it's already there.
+    // "Show Vietnamese code" under each word button: the only words whose Vietnamese pronunciation
+    // code the students see. A stress word and both words of a picked linking pair are ticked
+    // unless the teacher unticks them; any other word only when ticked. Kept by word in lower case
+    // (true / false = the teacher's choice).
+    const [vietChoice, setVietChoice] = useState<Record<string, boolean>>({});
+    const linkedWords = new Set(
+        sentencePairs.filter((p) => targetedWordList.includes(p.key)).flatMap((p) => [p.first.toLowerCase(), p.second.toLowerCase()]),
+    );
+    const showsViet = (word: string) =>
+        vietChoice[word.toLowerCase()] ?? (isStressWord(word) || linkedWords.has(word.toLowerCase()));
+    // The ticked words of the sentence, as sent ("family, record").
+    const vietWordsField = () => sentenceWords.filter(showsViet).join(", ");
     const toggleStressWord = (word: string) => {
         if (isStressWord(word)) {
             keepStressFields((i) => !sameWord(stressWordList[i]!, word));
@@ -498,6 +510,8 @@ export default function Shadowing() {
         form.append("stress_words", words);
         form.append("melody_min_similarity", String(words ? melodyMinSimilarity : DEFAULT_MELODY_MIN_SIMILARITY));
         form.append("reference_stress_words", words ? referenceStressWordsField() : "");
+        // The words whose Vietnamese code the students see: only these.
+        form.append("viet_words", vietWordsField());
         const all = stressWordList.map((_, i) => i);
         form.append("stress_words_ipa", words ? wordMapFor(stressIpaList, all) : "");
         form.append("stress_words_viet", words ? wordMapFor(stressVietList, all) : "");
@@ -1129,26 +1143,53 @@ export default function Shadowing() {
                 </p>
                 {sentenceWords.length > 0 && (
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm text-gray-700">Click the words to stress-check (click again to remove):</span>
-                        <div className="flex flex-wrap gap-1.5">
-                            {sentenceWords.map((word) => {
-                                const on = isStressWord(word);
-                                return (
-                                    <button
-                                        key={word.toLowerCase()}
-                                        type="button"
-                                        onClick={() => toggleStressWord(word)}
-                                        aria-pressed={on}
-                                        className={`rounded-md border px-2 py-1 text-sm ${
-                                            on
-                                                ? "border-blue-700 bg-blue-600 text-white hover:bg-blue-800"
-                                                : "border-gray-400 bg-white text-gray-900 hover:bg-gray-100"
-                                        }`}
-                                    >
-                                        {word}
-                                    </button>
-                                );
-                            })}
+                        <span className="text-sm text-gray-700">
+                            Click the words to stress-check (click again to remove). Tick the box under a word to show its
+                            Vietnamese pronunciation code to the students: only ticked words show one (stress words and
+                            linked pairs are ticked to start with):
+                        </span>
+                        {/* One column per word: its stress-check button, and under it "show Vietnamese code". */}
+                        <div className="max-w-full overflow-x-auto">
+                            <table className="border-collapse">
+                                <tbody>
+                                    <tr>
+                                        {sentenceWords.map((word) => {
+                                            const on = isStressWord(word);
+                                            return (
+                                                <td key={word.toLowerCase()} className="border border-gray-300 bg-white p-1 text-center">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleStressWord(word)}
+                                                        aria-pressed={on}
+                                                        className={`rounded-md border px-2 py-1 text-sm whitespace-nowrap ${
+                                                            on
+                                                                ? "border-blue-700 bg-blue-600 text-white hover:bg-blue-800"
+                                                                : "border-gray-400 bg-white text-gray-900 hover:bg-gray-100"
+                                                        }`}
+                                                    >
+                                                        {word}
+                                                    </button>
+                                                </td>
+                                            );
+                                        })}
+                                    </tr>
+                                    <tr>
+                                        {sentenceWords.map((word) => (
+                                            <td key={word.toLowerCase()} className="border border-gray-300 bg-white p-1 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={showsViet(word)}
+                                                    onChange={(e) =>
+                                                        setVietChoice((all) => ({ ...all, [word.toLowerCase()]: e.target.checked }))
+                                                    }
+                                                    aria-label={`Show the Vietnamese pronunciation code of “${word}”`}
+                                                    title={`Show the Vietnamese pronunciation code of “${word}” to the students`}
+                                                />
+                                            </td>
+                                        ))}
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 )}

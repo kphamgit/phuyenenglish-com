@@ -14,7 +14,8 @@ import { useRecorder } from "./useRecorder";
 
 // Shown under the sentence when it has links, in place of "Connected words: link them smoothly:" and
 // the list of linked pairs (the arches in the sentence show them).
-const CONNECTED_NOTE =
+// Also the quiz's Shadowing questions' note.
+export const CONNECTED_NOTE =
     "Các âm nối như : zờ, chờ, chìz, zìz, zo/za.., không phát âm rõ và mạnh như tiếng Việt mà phát âm nhẹ nhàng, lướt qua chữ sau.";
 
 export default function StudentShadowing({ prompt, hidden = false }: { prompt: ShadowingPrompt | null; hidden?: boolean }) {
@@ -107,6 +108,7 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                     helperWords={speaking ? undefined : prompt.helper_words}
                     sentenceViet={speaking ? undefined : prompt.sentence_viet}
                     sentenceVietWords={speaking ? undefined : prompt.sentence_viet_words}
+                    vietWords={prompt.viet_words ?? undefined}
                     connectedNote={CONNECTED_NOTE}
                     layout="table"
                     className="text-xl font-bold text-teal-900 leading-loose text-center"
@@ -160,8 +162,8 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
 }
 
 // The reference audio as a single round Play button (no control bar). Each click plays it from
-// the start; while it plays, the button pulses.
-function ReferencePlayButton({ src }: { src: string }) {
+// the start; while it plays, the button pulses. Also used by the quiz's Shadowing questions.
+export function ReferencePlayButton({ src }: { src: string }) {
     const audio = useRef<HTMLAudioElement>(null);
     const [playing, setPlaying] = useState(false);
     const play = () => {

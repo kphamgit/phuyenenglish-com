@@ -1,11 +1,12 @@
-import { useImperativeHandle, useState } from 'react';
+import { useEffect, useImperativeHandle, useState } from 'react';
 import api from '../../api';
 import type { ChildRef } from '../TakeQuiz';
 import type { QuestionProps, ShadowingQuestionTake } from '../shared/types';
 import { EvaluationView } from '../shadowing/EvaluationView';
 import { TargetedSentence } from '../shadowing/TargetedSentence';
-import type { EvaluationResult } from '../shadowing/evaluation';
+import type { EvaluationResult, VietWord } from '../shadowing/evaluation';
 import { useRecorder } from '../shadowing/useRecorder';
+import { CONNECTED_NOTE, ReferencePlayButton } from '../shadowing/StudentShadowing';
 
 // A Shadowing question (format 9), or a Speaking question (format 14): the same without
 // listening. The student reads the sentence aloud; the question's audio, if it has one, is only
@@ -38,6 +39,21 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
   const [result, setResult] = useState<Assessed | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
   const error = recorderError ?? checkError;
+  // The sentence's Vietnamese pronunciation codes (Django, as in the live exercise), shown under the
+  // words the teacher ticked. None for a Speaking question; display only, so a failure shows none.
+  const [viet, setViet] = useState<{ words: VietWord[]; codes: Record<string, string> } | null>(null);
+  useEffect(() => {
+    if (question.format !== 9) return;
+    let live = true;
+    api.get(`/api/shadowing/question_viet/${question.id}/`)
+      .then((res) => {
+        if (live) setViet({ words: res.data.sentence_viet_words ?? [], codes: res.data.sentence_viet ?? {} });
+      })
+      .catch((err) => console.error('ShadowingQuestion: loading the Vietnamese codes failed:', err));
+    return () => {
+      live = false;
+    };
+  }, [question.id, question.format]);
 
   useImperativeHandle(ref, () => ({ getAnswer: () => result?.question_take.token ?? '' }), [result]);
 
@@ -78,23 +94,31 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
       <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold">
         {speaking ? 'Read the sentence aloud' : 'Listen, then repeat'}
       </p>
+      {/* The question's audio as a round Play button, before the sentence (a Speaking question has none to play). */}
+      {!speaking &&
+        (question.audio?.url ? (
+          <ReferencePlayButton src={question.audio.url} />
+        ) : (
+          <p className="text-red-600">This question has no audio.</p>
+        ))}
       {showText ? (
         <TargetedSentence
           sentence={question.content}
           stressWords={wordsOf(options.stress_words)}
           connectedWords={wordsOf(options.targeted_words)}
           helperWords={helperWordsOf(options.helper_words)}
-          className="text-2xl font-bold text-teal-900 leading-loose"
+          sentenceViet={viet?.codes}
+          sentenceVietWords={viet?.words}
+          // The teacher's ticks (teacher app); older questions without them: linked pairs and stress words.
+          vietWords={typeof options.viet_words === 'string' ? wordsOf(options.viet_words) : undefined}
+          layout="table"
+          className="text-lg font-bold text-teal-900 leading-loose text-center"
+          codeClassName="text-base"
+          connectedNote={CONNECTED_NOTE}
         />
       ) : (
         <p className="text-sm italic text-gray-600">The sentence appears after your first try. Listen carefully.</p>
       )}
-      {!speaking &&
-        (question.audio?.url ? (
-          <audio src={question.audio.url} controls className="w-full max-w-xl" />
-        ) : (
-          <p className="text-red-600">This question has no audio.</p>
-        ))}
 
       <div className="flex flex-wrap items-center gap-3">
         <button

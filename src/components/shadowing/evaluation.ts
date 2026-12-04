@@ -240,6 +240,9 @@ export interface ShadowingPrompt {
   // apostrophes), with spaCy's part of speech: the same spelling can get two codes, e.g. "They
   // record (verb) the record (noun)". Preferred over sentence_viet when present.
   sentence_viet_words?: VietWord[];
+  // The only words (lower case) whose code is shown under them, as the teacher ticked them.
+  // Missing / null (older servers or teacher panels): linked pairs and stress words.
+  viet_words?: string[] | null;
 }
 
 // One word of sentence_viet_words: the word as written, spaCy's tag (e.g. "VERB"), its

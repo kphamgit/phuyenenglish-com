@@ -261,14 +261,18 @@ function WordTable({
   linkSounds,
   stress,
   viet,
+  vietWords,
   className,
+  codeClassName,
 }: {
   tokens: string[];
   linksNext: boolean[];
   linkSounds: (string | undefined)[];
   stress: Set<string>;
   viet: { vietTokens: string[]; muted: boolean[] } | null;
+  vietWords?: Set<string>; // the words to show the code under; undefined = linked runs and stress words
   className: string;
+  codeClassName: string; // the code row's text size
 }) {
   // Runs of linked tokens: a run ends at a token that doesn't link to the next one.
   const columns: number[][] = [];
@@ -277,9 +281,15 @@ function WordTable({
     else columns.push([i]);
   });
   const pick = <T,>(list: T[], column: number[]) => column.map((i) => list[i]);
-  // The code is shown only under the words to work on: a linked run (two words or more) or a
-  // column with a stress word. The other code cells stay empty; no code row when none qualifies.
-  const showCode = columns.map((column) => column.length > 1 || column.some((i) => stress.has(bare(tokens[i]))));
+  // The code is shown only under the teacher's ticked words (vietWords): a column with one of
+  // them (a linked run shows its whole code, so the arch has both ends). Older messages without
+  // vietWords: linked runs and stress words. The other code cells stay empty; no code row when
+  // none qualifies.
+  const showCode = columns.map((column) =>
+    vietWords
+      ? column.some((i) => vietWords.has(bare(tokens[i])))
+      : column.length > 1 || column.some((i) => stress.has(bare(tokens[i]))),
+  );
   const cell = 'border border-teal-300 px-3 py-1 text-center align-top whitespace-nowrap';
   return (
     <div className="max-w-full overflow-x-auto">
@@ -295,7 +305,7 @@ function WordTable({
           {viet && showCode.some(Boolean) && (
             <tr className="bg-teal-50" title="Vietnamese pronunciation code">
               {columns.map((column, c) => (
-                <td key={column[0]} className={`${cell} text-lg leading-loose text-teal-700`}>
+                <td key={column[0]} className={`${cell} ${codeClassName} leading-loose text-teal-700`}>
                   {showCode[c] && <LinkedText
                     tokens={pick(viet.vietTokens, column)}
                     linksNext={pick(linksNext, column)}
@@ -322,8 +332,10 @@ export function TargetedSentence({
   sentenceViet,
   sentenceVietWords,
   connectedNote,
+  vietWords,
   layout = 'sentence',
   className = '',
+  codeClassName = 'text-lg',
 }: {
   sentence: string;
   stressWords?: string[];
@@ -340,10 +352,14 @@ export function TargetedSentence({
   // Replaces the key's connected-words line ("Connected words: link them smoothly:" and the linked
   // pairs) with this text; the links stay marked in the sentence itself.
   connectedNote?: string;
+  // Table layout: the only words (any case) whose Vietnamese code is shown under them (the
+  // teacher's ticks). Not given (older messages): linked pairs and stress words.
+  vietWords?: string[];
   // "sentence": the sentence on one line, the codes under it. "table": one column per word (linked
   // words kept together), its code under it.
   layout?: 'sentence' | 'table';
   className?: string;
+  codeClassName?: string; // table layout: the Vietnamese code row's text size (default text-lg)
 }) {
   const stress = new Set(stressWords.map((w) => w.toLowerCase()));
   const connected = new Set(connectedWords.map((w) => w.toLowerCase()));
@@ -368,7 +384,9 @@ export function TargetedSentence({
           linkSounds={linkSounds}
           stress={stress}
           viet={hasCodes ? vietTokensOf(tokens, sentenceViet ?? {}, sentenceVietWords) : null}
+          vietWords={vietWords ? new Set(vietWords.map((w) => w.toLowerCase())) : undefined}
           className={className}
+          codeClassName={codeClassName}
         />
       ) : (
         <>
