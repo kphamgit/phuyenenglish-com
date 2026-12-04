@@ -108,6 +108,7 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                     sentenceViet={speaking ? undefined : prompt.sentence_viet}
                     sentenceVietWords={speaking ? undefined : prompt.sentence_viet_words}
                     connectedNote={CONNECTED_NOTE}
+                    layout="table"
                     className="text-xl font-bold text-teal-900 leading-loose text-center"
                 />
 

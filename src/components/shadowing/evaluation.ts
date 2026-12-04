@@ -162,6 +162,8 @@ export interface WordStressCheck {
   contrast_ratio: number;
   melody_min_similarity?: number; // the similarity needed for "Same melody" (missing on older results)
   stress_source?: 'dictionary' | 'reference'; // the teacher's choice (missing on older results)
+  // The stress words the teacher ticked to check against the reference voice (missing on older results).
+  reference_stress_words?: string[];
   score_pct: number | null;
   pitch_direction_score_pct?: number | null; // not part of score_pct or the overall score
   words: WordStress[];

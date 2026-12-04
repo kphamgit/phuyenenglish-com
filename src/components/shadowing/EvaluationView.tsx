@@ -898,7 +898,15 @@ export function EvaluationView({
               stress words: {ws.stress_words.join(', ')}
               {s.stress_match_pct != null && <> · stress contrast {ratio(ws.contrast_ratio)}</>}
               {ws.melody_min_similarity != null && <> · melody match {ratio(ws.melody_min_similarity)}</>}
-              {ws.stress_source && <> · stress pattern from {ws.stress_source === 'dictionary' ? 'CMU dictionary' : 'reference audio'}</>}
+              {ws.stress_source && (
+                <>
+                  {' '}· stress pattern from {ws.stress_source === 'dictionary' ? 'CMU dictionary' : 'reference audio'}
+                  {/* The words the teacher ticked "Use reference voice" for. */}
+                  {ws.stress_source === 'dictionary' && (ws.reference_stress_words?.length ?? 0) > 0 && (
+                    <> (reference voice for {ws.reference_stress_words!.join(', ')})</>
+                  )}
+                </>
+              )}
             </>
           ) : (
             'word stress not checked'

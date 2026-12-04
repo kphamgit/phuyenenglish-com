@@ -6,11 +6,9 @@ import {
     DEFAULT_FALL_MATCH_RATIO,
     DEFAULT_RISE_MATCH_RATIO,
     DEFAULT_MELODY_MIN_SIMILARITY,
-    DEFAULT_STRESS_SOURCE,
     LEGACY_STRESS_ENABLED,
     RISING_TONE_ENABLED,
     type EvaluationResult,
-    type StressSource,
 } from "./shadowing/evaluation";
 import { EvaluationView } from "./shadowing/EvaluationView";
 import { ReferenceAnalysisView, type ReferenceAnalysis, type ReferenceWordAnalysis } from "./shadowing/ReferenceAnalysisView";
@@ -194,6 +192,21 @@ export default function Shadowing() {
         const i = words.indexOf(word);
         return i >= 0 && i + 1 < words.length ? words[i + 1]! : null;
     };
+    // Every pair of neighbouring words in the sentence, as typed ("This is a book" -> This/is,
+    // is/a, a/book), for the pair buttons. A pair is chosen by its first word (lower case, as the
+    // analyzer matches targeted words), so pairs starting with the same word go on and off together.
+    const sentencePairs = (() => {
+        const words = (sentence.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? []).map((w) => w.replace(/’/g, "'"));
+        return words.slice(0, -1).map((w, i) => ({ first: w, second: words[i + 1]!, key: w.toLowerCase() }));
+    })();
+    const sentencePairKeys = new Set(sentencePairs.map((p) => p.key));
+    // Turns a targeted word (a pair's first word) on or off; the list stays comma-separated, as sent.
+    const toggleTargetedWord = (word: string) => {
+        const next = targetedWordList.includes(word)
+            ? targetedWordList.filter((w) => w !== word)
+            : [...targetedWordList, word];
+        setTargetedWords(next.join(", "));
+    };
     // Linking check (the service turns it on anyway when targeted words are given).
     const [strictConnectedSpeech, setStrictConnectedSpeech] = useState(false);
     // The linking check judges the targeted words' links, so with the box ticked it needs at least
@@ -234,13 +247,26 @@ export default function Shadowing() {
     // How closely each stress word's melody (pitch shape) must follow the reference's. Higher = stricter.
     const [melodyMinSimilarity, setMelodyMinSimilarity] = useState(DEFAULT_MELODY_MIN_SIMILARITY);
     // Which syllable of each stress word should be stressed: the CMU dictionary's (the reference
-    // audio as fallback, e.g. at the end of a Yes/No question) or the reference audio's.
-    const [stressSource, setStressSource] = useState<StressSource>(DEFAULT_STRESS_SOURCE);
+    // audio as fallback, e.g. at the end of a Yes/No question), except for these stress words (lower
+    // case), which the teacher ticked to be checked against the reference voice.
+    const [referenceStressWords, setReferenceStressWords] = useState<Set<string>>(new Set());
+    const usesReferenceVoice = (word: string) => referenceStressWords.has(word.trim().toLowerCase());
+    const setUsesReferenceVoice = (word: string, on: boolean) =>
+        setReferenceStressWords((all) => {
+            const next = new Set(all);
+            if (on) next.add(word.trim().toLowerCase());
+            else next.delete(word.trim().toLowerCase());
+            return next;
+        });
+    // The ticked words among the current stress words, as sent ("record, present").
+    const referenceStressWordsField = () =>
+        stressWordList.map((w) => w.trim()).filter((w) => w !== "" && usesReferenceVoice(w)).join(", ");
     // "Analyze reference audio" next to each stress word: what VoiceAnalyzer measures in the
     // reference alone, per word (lower-cased). Kept with the reference it was made from, and only
     // shown while that reference is the current one.
     const [refAnalyses, setRefAnalyses] = useState<Record<string, {
-        refUrl: string; loading: boolean; result?: ReferenceWordAnalysis; error?: string;
+        // useRef: whether the word was ticked "Use reference voice" when it was analyzed.
+        refUrl: string; useRef: boolean; loading: boolean; result?: ReferenceWordAnalysis; error?: string;
     }>>({});
     // The scoring options' help (opened with the Help button under the Connected Speech and Word Stress sections).
     const [showHelp, setShowHelp] = useState(false);
@@ -433,24 +459,25 @@ export default function Shadowing() {
         const key = word.trim().toLowerCase();
         if (!key || !reference || !referenceReady || refAnalyses[key]?.loading) return;
         const refUrl = reference.url;
-        setRefAnalyses((all) => ({ ...all, [key]: { refUrl, loading: true } }));
+        const useRef = usesReferenceVoice(word);
+        setRefAnalyses((all) => ({ ...all, [key]: { refUrl, useRef, loading: true } }));
         try {
             const form = new FormData();
             form.append("reference_file", reference.blob, "reference.mp3");
             form.append("sentence", reference.sentence);
             form.append("stress_words", word.trim());
-            form.append("stress_source", stressSource);
+            if (useRef) form.append("reference_stress_words", word.trim());
             form.append("stress_words_ipa", wordMapFor(stressIpaList, [index]));
             form.append("stress_words_viet", wordMapFor(stressVietList, [index]));
             const res = await api.post("/api/shadowing/analyze_reference/", form);
             const data = res.data as ReferenceAnalysis;
             const result = data.words.find((w) => sameWord(w.word, word)) ?? data.words[0];
-            setRefAnalyses((all) => ({ ...all, [key]: { refUrl, loading: false, result } }));
+            setRefAnalyses((all) => ({ ...all, [key]: { refUrl, useRef, loading: false, result } }));
         } catch (err) {
             console.error("Shadowing: analyzing the reference failed:", err);
             const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
             setRefAnalyses((all) => ({
-                ...all, [key]: { refUrl, loading: false, error: message ?? "Analyzing the reference audio failed." },
+                ...all, [key]: { refUrl, useRef, loading: false, error: message ?? "Analyzing the reference audio failed." },
             }));
         }
     };
@@ -470,7 +497,7 @@ export default function Shadowing() {
         const words = stressWords.trim();
         form.append("stress_words", words);
         form.append("melody_min_similarity", String(words ? melodyMinSimilarity : DEFAULT_MELODY_MIN_SIMILARITY));
-        form.append("stress_source", stressSource);
+        form.append("reference_stress_words", words ? referenceStressWordsField() : "");
         const all = stressWordList.map((_, i) => i);
         form.append("stress_words_ipa", words ? wordMapFor(stressIpaList, all) : "");
         form.append("stress_words_viet", words ? wordMapFor(stressVietList, all) : "");
@@ -990,27 +1017,52 @@ export default function Shadowing() {
                 </p>
                 <div className="flex flex-wrap items-end gap-4">
                     <div className="flex flex-col gap-2">
-                        <label className="flex flex-col gap-1">
+                        <div className="flex flex-col gap-1">
                             <span className="text-sm">
-                                Targeted words{" "}
+                                Connected word pairs{" "}
                                 {strictConnectedSpeech || targetedWords.trim() !== "" ? (
                                     <span className="text-red-700">(required)</span>
                                 ) : (
                                     "(optional)"
                                 )}
                             </span>
-                            <input
-                                value={targetedWords}
-                                onChange={(e) => setTargetedWords(e.target.value)}
-                                placeholder="e.g. is"
-                                title="Word(s) that should link to the next word, e.g. is → is_a. Required when Evaluate Connected Speech is ticked."
-                                aria-required={strictConnectedSpeech}
-                                className={`bg-white border rounded-md p-2 w-48 ${targetedMissing ? "border-red-600" : "border-gray-400"}`}
-                            />
-                        </label>
-                        <p className="m-0 max-w-xs text-xs text-gray-500">
-                            Type only the <strong>first word</strong> of each connected word pair: “is” for “is_a”.
-                            Separate several with commas (is, have).
+                            {/* One button per pair of neighbouring words: click to have it linked. */}
+                            {sentencePairs.length === 0 ? (
+                                <p className="m-0 text-xs text-gray-500">Type a sentence of two words or more to pick its pairs.</p>
+                            ) : (
+                                <div
+                                    role="group"
+                                    aria-label="Connected word pairs"
+                                    className={`flex max-w-xl flex-wrap gap-1.5 rounded-md ${targetedMissing ? "outline outline-red-600 p-1" : ""}`}
+                                >
+                                    {sentencePairs.map((p, i) => {
+                                        const on = targetedWordList.includes(p.key);
+                                        return (
+                                            <button
+                                                key={i}
+                                                type="button"
+                                                onClick={() => toggleTargetedWord(p.key)}
+                                                aria-pressed={on}
+                                                title={on ? `Linked: “${p.first}” should link to the next word. Click to remove.` : `Click to have “${p.first}” link to “${p.second}”.`}
+                                                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm ${
+                                                    on
+                                                        ? "border-sky-700 bg-sky-600 text-white hover:bg-sky-700"
+                                                        : "border-gray-400 bg-white text-gray-800 hover:bg-sky-50"
+                                                }`}
+                                            >
+                                                {p.first}
+                                                {/* Thin red arrow; a lighter red on a picked (blue) button so it still shows. */}
+                                                <DoubleArrow className={`shrink-0 ${on ? "text-red-300" : "text-red-600"}`} />
+                                                {p.second}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                        <p className="m-0 max-w-xl text-xs text-gray-500">
+                            Click each pair of words the students should link. A pair is matched by its first word, so
+                            pairs that start with the same word are picked together.
                         </p>
                         {/* One line per connected word pair: the pair, then its Helper Word (optional), which
                             the students see under that link. */}
@@ -1024,6 +1076,16 @@ export default function Shadowing() {
                                     >
                                         {w}_{next ?? <span className="text-gray-400">?</span>}
                                     </span>
+                                    {!sentencePairKeys.has(w) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleTargetedWord(w)}
+                                            title={`“${w}” has no next word in the sentence: remove it`}
+                                            className="rounded px-1.5 text-sm text-red-700 hover:bg-red-50"
+                                        >
+                                            ✕
+                                        </button>
+                                    )}
                                     <label className="flex items-center gap-1">
                                         <span className="text-sm">Helper Word</span>
                                         <input
@@ -1059,30 +1121,12 @@ export default function Shadowing() {
             <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
                 <legend className="px-1 text-sm font-semibold">Word Stress</legend>
                 {/* Where the right stressed syllable of each stress word comes from. */}
-                <div role="radiogroup" aria-label="Stress pattern source" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-                    {([
-                        ["dictionary", "Use stress pattern from CMU dictionary"],
-                        ["reference", "Use stress pattern from reference audio"],
-                    ] as const).map(([value, label]) => (
-                        <label key={value} className="flex items-center gap-1.5 cursor-pointer">
-                            <input
-                                type="radio"
-                                name="stress-source"
-                                value={value}
-                                checked={stressSource === value}
-                                onChange={() => setStressSource(value)}
-                            />
-                            {label}
-                            {value === DEFAULT_STRESS_SOURCE && <span className="text-gray-600">(default)</span>}
-                        </label>
-                    ))}
-                </div>
-                {stressSource === "dictionary" && (
-                    <p className="-mt-1 text-xs text-gray-600">
-                        The reference audio decides only when the dictionary can't: the last word of a Yes/No question,
-                        a word that isn't in the dictionary, or a word with two stress patterns (record, present).
-                    </p>
-                )}
+                <p className="m-0 text-xs text-gray-600">
+                    Each stress word is checked against the stress pattern in the <strong>CMU dictionary</strong>.
+                    Tick <strong>Use reference voice</strong> next to a word to check it against the reference voice
+                    instead. A word with two stress patterns uses the dictionary's first one, which may not be the one
+                    the sentence needs (record → reCORD, present → PREsent): tick such a word if it's the other.
+                </p>
                 {sentenceWords.length > 0 && (
                     <div className="flex flex-col gap-1">
                         <span className="text-sm text-gray-700">Click the words to stress-check (click again to remove):</span>
@@ -1120,7 +1164,9 @@ export default function Shadowing() {
                         </legend>
                         {stressWordList.map((word, i) => {
                             const analysis = refAnalyses[word.trim().toLowerCase()];
-                            const shown = analysis && reference && analysis.refUrl === reference.url ? analysis : null;
+                            // Only while it matches the current reference and the word's tick.
+                            const shown = analysis && reference && analysis.refUrl === reference.url
+                                && analysis.useRef === usesReferenceVoice(word) ? analysis : null;
                             return (
                             <div key={i} className="flex flex-col gap-1">
                             <div className="flex flex-wrap items-center gap-1">
@@ -1151,6 +1197,18 @@ export default function Shadowing() {
                                     spellCheck={false}
                                     className="bg-white border border-gray-400 rounded-md p-2 w-44"
                                 />
+                                <label
+                                    className={`flex items-center gap-1 text-sm ${word.trim() ? "cursor-pointer" : "opacity-50"}`}
+                                    title="Check this word's stress against the reference voice (its most prominent syllable) instead of the CMU dictionary"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={usesReferenceVoice(word)}
+                                        disabled={!word.trim()}
+                                        onChange={(e) => setUsesReferenceVoice(word, e.target.checked)}
+                                    />
+                                    Use reference voice
+                                </label>
                                 {(stressWordList.length > 1 || word !== "" || (stressIpaList[i] ?? "") !== "" || (stressVietList[i] ?? "") !== "") && (
                                     <button
                                         type="button"
@@ -1281,12 +1339,12 @@ export default function Shadowing() {
                     )}
                     {targetedMissing && (
                         <span className="text-sm text-red-700">
-                            Evaluate Connected Speech is on: type at least one targeted word, or untick it.
+                            Evaluate Connected Speech is on: pick at least one connected word pair, or untick it.
                         </span>
                     )}
                     {nothingChecked && (
                         <span className="text-sm text-red-700">
-                            Nothing to check yet: type targeted words (Connected Speech) or stress words (Word Stress).
+                            Nothing to check yet: pick connected word pairs (Connected Speech) or stress words (Word Stress).
                         </span>
                     )}
                 </div>
@@ -1348,7 +1406,7 @@ export default function Shadowing() {
                         </button>
                         {targetedMissing && (
                             <span className="text-sm text-red-700">
-                                Type at least one targeted word (Connected Speech), or untick Evaluate Connected Speech.
+                                Pick at least one connected word pair (Connected Speech), or untick Evaluate Connected Speech.
                             </span>
                         )}
                     </div>
@@ -1406,6 +1464,27 @@ export default function Shadowing() {
 // How to adjust the scoring options: what each slider checks, which way is more lenient,
 // worked examples and suggested values. Opened by the Help button under the Connected Speech and
 // Word Stress sections.
+// One thin line with an arrowhead at each end (a pair of words linked both ways), in the text colour.
+function DoubleArrow({ className = "" }: { className?: string }) {
+    return (
+        <svg
+            viewBox="0 0 24 12"
+            width="1.5em"
+            height="0.75em"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.25}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            role="img"
+            aria-label="links to"
+            className={className}
+        >
+            <path d="M2 6h20M6 2.5 2 6l4 3.5M18 2.5 22 6l-4 3.5" />
+        </svg>
+    );
+}
+
 function ScoringHelp({ onClose }: { onClose: () => void }) {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const h = "font-semibold text-gray-900";

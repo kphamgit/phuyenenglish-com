@@ -205,19 +205,8 @@ function LinkedText({
 // `words` (one code per word position, in order) is used when given: the n-th word on screen
 // takes the n-th entry, so "record" (verb) and "record" (noun) each show their own code. A word
 // whose entry doesn't match (a different sentence) falls back to `codes`, by spelling.
-function VietSentence({
-  tokens,
-  linksNext,
-  linkSounds,
-  codes,
-  words,
-}: {
-  tokens: string[];
-  linksNext: boolean[];
-  linkSounds: (string | undefined)[];
-  codes: Record<string, string>;
-  words?: VietWord[];
-}) {
+// Each token with its words replaced by their codes, and muted[i] when a word of token i has none.
+function vietTokensOf(tokens: string[], codes: Record<string, string>, words?: VietWord[]) {
   const key = (w: string) => w.toLowerCase().replace(/^'+|'+$/g, '');
   let position = 0; // the word's position in the sentence, counted across tokens
   const codeOf = (w: string) => {
@@ -239,10 +228,89 @@ function VietSentence({
       })
       .join(''),
   );
+  return { vietTokens, muted };
+}
+
+function VietSentence({
+  tokens,
+  linksNext,
+  linkSounds,
+  codes,
+  words,
+}: {
+  tokens: string[];
+  linksNext: boolean[];
+  linkSounds: (string | undefined)[];
+  codes: Record<string, string>;
+  words?: VietWord[];
+}) {
+  const { vietTokens, muted } = vietTokensOf(tokens, codes, words);
   return (
     <p className="text-center text-lg leading-loose text-teal-700" title="Vietnamese pronunciation code">
       <LinkedText tokens={vietTokens} linksNext={linksNext} linkSounds={linkSounds} stress={new Set()} viet muted={muted} />
     </p>
+  );
+}
+
+// The sentence as a table with grid lines: one column per word, except that words linked together
+// share a column (with their arch and helper word), and under the linked runs and stress words
+// their Vietnamese code (with the same arch) when codes are given. A long sentence scrolls sideways.
+function WordTable({
+  tokens,
+  linksNext,
+  linkSounds,
+  stress,
+  viet,
+  className,
+}: {
+  tokens: string[];
+  linksNext: boolean[];
+  linkSounds: (string | undefined)[];
+  stress: Set<string>;
+  viet: { vietTokens: string[]; muted: boolean[] } | null;
+  className: string;
+}) {
+  // Runs of linked tokens: a run ends at a token that doesn't link to the next one.
+  const columns: number[][] = [];
+  tokens.forEach((_, i) => {
+    if (i > 0 && linksNext[i - 1]) columns[columns.length - 1].push(i);
+    else columns.push([i]);
+  });
+  const pick = <T,>(list: T[], column: number[]) => column.map((i) => list[i]);
+  // The code is shown only under the words to work on: a linked run (two words or more) or a
+  // column with a stress word. The other code cells stay empty; no code row when none qualifies.
+  const showCode = columns.map((column) => column.length > 1 || column.some((i) => stress.has(bare(tokens[i]))));
+  const cell = 'border border-teal-300 px-3 py-1 text-center align-top whitespace-nowrap';
+  return (
+    <div className="max-w-full overflow-x-auto">
+      <table className="mx-auto border-collapse">
+        <tbody>
+          <tr className="bg-white">
+            {columns.map((column) => (
+              <td key={column[0]} className={`${cell} ${className}`}>
+                <LinkedText tokens={pick(tokens, column)} linksNext={pick(linksNext, column)} linkSounds={pick(linkSounds, column)} stress={stress} />
+              </td>
+            ))}
+          </tr>
+          {viet && showCode.some(Boolean) && (
+            <tr className="bg-teal-50" title="Vietnamese pronunciation code">
+              {columns.map((column, c) => (
+                <td key={column[0]} className={`${cell} text-lg leading-loose text-teal-700`}>
+                  {showCode[c] && <LinkedText
+                    tokens={pick(viet.vietTokens, column)}
+                    linksNext={pick(linksNext, column)}
+                    linkSounds={pick(linkSounds, column)}
+                    stress={new Set()}
+                    viet
+                    muted={pick(viet.muted, column)}
+                  />}
+                </td>
+              ))}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -254,6 +322,7 @@ export function TargetedSentence({
   sentenceViet,
   sentenceVietWords,
   connectedNote,
+  layout = 'sentence',
   className = '',
 }: {
   sentence: string;
@@ -271,6 +340,9 @@ export function TargetedSentence({
   // Replaces the key's connected-words line ("Connected words: link them smoothly:" and the linked
   // pairs) with this text; the links stay marked in the sentence itself.
   connectedNote?: string;
+  // "sentence": the sentence on one line, the codes under it. "table": one column per word (linked
+  // words kept together), its code under it.
+  layout?: 'sentence' | 'table';
   className?: string;
 }) {
   const stress = new Set(stressWords.map((w) => w.toLowerCase()));
@@ -285,13 +357,28 @@ export function TargetedSentence({
   const linkPairs = tokens.flatMap((t, i) => (linksNext[i] ? [[word(t), word(tokens[i + 1])]] : []));
   const shownStress = stressWords.filter((w) => tokens.some((t) => bare(t) === w.toLowerCase()));
 
+  const hasCodes = !!sentenceVietWords?.some((w) => w.code) || (!!sentenceViet && Object.keys(sentenceViet).length > 0);
+
   return (
     <div className="flex flex-col gap-2">
-      <p className={className}>
-        <LinkedText tokens={tokens} linksNext={linksNext} linkSounds={linkSounds} stress={stress} />
-      </p>
-      {((sentenceVietWords?.some((w) => w.code)) || (sentenceViet && Object.keys(sentenceViet).length > 0)) && (
-        <VietSentence tokens={tokens} linksNext={linksNext} linkSounds={linkSounds} codes={sentenceViet ?? {}} words={sentenceVietWords} />
+      {layout === 'table' ? (
+        <WordTable
+          tokens={tokens}
+          linksNext={linksNext}
+          linkSounds={linkSounds}
+          stress={stress}
+          viet={hasCodes ? vietTokensOf(tokens, sentenceViet ?? {}, sentenceVietWords) : null}
+          className={className}
+        />
+      ) : (
+        <>
+          <p className={className}>
+            <LinkedText tokens={tokens} linksNext={linksNext} linkSounds={linkSounds} stress={stress} />
+          </p>
+          {hasCodes && (
+            <VietSentence tokens={tokens} linksNext={linksNext} linkSounds={linkSounds} codes={sentenceViet ?? {}} words={sentenceVietWords} />
+          )}
+        </>
       )}
       {(shownStress.length > 0 || linkPairs.length > 0) && (
         <div className="flex flex-col gap-1 text-sm text-gray-700">
