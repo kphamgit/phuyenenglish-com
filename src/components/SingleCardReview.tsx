@@ -1,17 +1,19 @@
+import { useState } from 'react';
 import WordAudioControls from './shared/WordAudioControls';
+import { RATINGS, submitRating } from './shared/selfRatings';
 
 export interface ReviewCard {
   id: number;
   text: string;            // front (the word)
-  definition: string;      // back
+  definition: string;      // back (revealed after recall)
   part_of_speech?: string; // e.g. "verb", "noun"
 }
 
 
-// Shown the first time a student clicks a marked word (it was just added to their review).
-// They've only just met the word, so this is a study card, not a test: it shows the
-// definition and records no grade. The first multiple-choice review is due tomorrow
-// (add_sense_card_to_review schedules it).
+// Review one card right away (shown the first time a student clicks a marked word: it was just
+// added to their review). Reveals the definition on demand and records the student's self-rating
+// as an SM-2 grade (POST /api/cards/<id>/review/), then closes. Closing without rating records
+// nothing: the card's first review stays as add_sense_card_to_review scheduled it.
 export default function SingleCardReview({
   card,
   autoPlay,
@@ -25,6 +27,17 @@ export default function SingleCardReview({
   surfaceWord?: string;   // the exact word clicked in the text (for the "no audio" warning)
   onClose: () => void;
 }) {
+  const [revealed, setRevealed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleRate = async (quality: number) => {
+    if (submitting) return;
+    setSubmitting(true);
+    await submitRating(card.id, quality);
+    setSubmitting(false);
+    onClose();
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div
@@ -32,11 +45,11 @@ export default function SingleCardReview({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center mb-3">
-          <h2 className="text-lg font-bold text-gray-800">SingleCardReview: New word</h2>
+          <h2 className="text-lg font-bold text-gray-800">SingleCardReview: Do you know this word?</h2>
           <button onClick={onClose} aria-label="Close" className="text-gray-500 hover:text-gray-800">✕</button>
         </div>
 
-        {/* The word (with its part of speech) */}
+        {/* Front: the word (with its part of speech) */}
         <div className="w-full min-h-16 flex items-center justify-center gap-2 bg-white border-2 border-gray-300 rounded-xl shadow p-3 mb-4">
           <span className="text-xl font-bold text-gray-800">{card.text}</span>
           {card.part_of_speech && (
@@ -53,23 +66,43 @@ export default function SingleCardReview({
           </p>
         )}
 
-        {/* The definition, to study */}
-        <div className="w-full bg-gray-50 border-2 border-gray-200 rounded-xl p-5 mb-4 text-center">
-          <span className="text-lg text-gray-800">{card.definition}</span>
-        </div>
+        {!revealed ? (
+          <div className="flex justify-center">
+            <button
+              onClick={() => setRevealed(true)}
+              className="px-6 py-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium"
+            >
+              Show definition
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Back: the definition */}
+            <div className="w-full bg-gray-50 border-2 border-gray-200 rounded-xl p-5 mb-5 text-center">
+              <span className="text-lg text-gray-800">{card.definition}</span>
+            </div>
+
+            {/* Self-rating */}
+            <p className="text-sm text-gray-500 mb-2">How well did you know it?</p>
+            <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {RATINGS.map((r) => (
+                <button
+                  key={r.quality}
+                  disabled={submitting}
+                  onClick={() => handleRate(r.quality)}
+                  className={`px-4 py-3 rounded-lg text-white font-medium disabled:opacity-50 ${r.className}`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* This panel only appears the first time a word is clicked — i.e. it was just added. */}
-        <p className="text-center text-sm text-green-700">
-          ✓ This word has been added to your review list. You'll be quizzed on it from tomorrow.
+        <p className="mt-4 text-center text-sm text-green-700">
+          ✓ This word has been added to your review list.
         </p>
-        <div className="flex justify-center mt-4">
-          <button
-            onClick={onClose}
-            className="px-6 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-medium"
-          >
-            Got it
-          </button>
-        </div>
       </div>
     </div>
   );
