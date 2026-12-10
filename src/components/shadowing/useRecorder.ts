@@ -3,9 +3,11 @@ import { toWav16kMono } from "../shared/wav";
 
 // Records the microphone and turns each take into a 16 kHz mono WAV (what VoiceAnalyzer_Claude
 // expects), raised to a normal loudness (see toWav16kMono's `normalize`).
-// Shared by the student's Shadowing panel and the teacher's "test it yourself".
+// Shared by the student's Shadowing panel, the teacher's "test it yourself" and the teacher's
+// Phonics tab, which passes normalize: false (raising the loudness would also raise the room noise
+// between the soft puffs of voiceless sounds, /p/, /s/, /sh/..., that the phonics scoring listens to).
 // Adapted from p2p-voice-chat-admin (ReferenceRecorder.tsx).
-export function useRecorder() {
+export function useRecorder({ normalize = true }: { normalize?: boolean } = {}) {
     const [recording, setRecording] = useState(false);
     const [converting, setConverting] = useState(false);
     const [take, setTake] = useState<{ wav: Blob; url: string } | null>(null);
@@ -69,7 +71,7 @@ export function useRecorder() {
             setRecording(false);
             setConverting(true);
             try {
-                const wav = await toWav16kMono(new Blob(chunks, { type: recorder.mimeType }), { normalize: true });
+                const wav = await toWav16kMono(new Blob(chunks, { type: recorder.mimeType }), { normalize });
                 setTake((prev) => {
                     if (prev) URL.revokeObjectURL(prev.url);
                     return { wav, url: URL.createObjectURL(wav) };
@@ -83,7 +85,7 @@ export function useRecorder() {
         recorderRef.current = recorder;
         recorder.start();
         setRecording(true);
-    }, [releaseMic]);
+    }, [releaseMic, normalize]);
 
     const stop = useCallback(() => {
         const recorder = recorderRef.current;

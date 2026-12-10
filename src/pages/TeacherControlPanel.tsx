@@ -567,10 +567,6 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
 
     return (
         <div className="m-10">
-
-            <div>TeacherControlPanel
-
-            </div>
             <div className="mt-2 bg-green-200">
                 <div>
                     Active Live Quiz Id: <span className={`text-red-700 text-md font-bold border-2 border-green-400 rounded-full px-2 py-0 inline-block`}>{activeLiveQuizId === null ? "X" : activeLiveQuizId}</span>

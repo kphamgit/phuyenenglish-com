@@ -1,0 +1,144 @@
+import api from "../../api";
+import { submitPhonicsAttempt, type PhonicsAttemptResult, type PhonicsPronounceMode } from "./phonicsClient";
+
+// Letters, digraphs or words the teacher sends from the Phonics tab for the students to listen to
+// and repeat. Django's /api/phonics/send/ publishes a "phonics_prompt" message (the ws-server
+// broadcasts it); each student then fetches the sounds from /api/phonics/pronounce/.
+//
+// The dropdown sets the voicing of every item, except items ending in "-" (VOICELESS_MARKER), which
+// are voiceless whatever the dropdown says: "s-, s-, miss" with "English letters & words" plays a
+// voiceless s twice, then the word "miss". A "-" inside an item is part of it: "sờ-v" is a custom
+// sound (PhonicsAnalyser's assets/phonics/words/custom_phonemes.json and sờ-v.wav).
+
+export type PhonicsVoice = "voiceless" | "voiced_english" | "voiced_vietnamese";
+
+export const VOICELESS_MARKER = "-";
+
+// Each choice says what it plays and where the audio comes from (PhonicsAnalyser's assets/phonics/).
+export const PHONICS_VOICES: { value: PhonicsVoice; label: string; help: string }[] = [
+  {
+    value: "voiceless",
+    label: "Voiceless letters",
+    help: "Air-only sounds (p, t, k, c, ck, ch, f, ph, s, sh, th, h), from phonics/voiceless/.",
+  },
+  {
+    value: "voiced_english",
+    label: "English letters & words",
+    help: "Letter sounds from phonics/ and words or custom sounds from phonics/words/, e.g. z, z, is  or  sờ-v.",
+  },
+  {
+    value: "voiced_vietnamese",
+    label: "Vietnamese letters",
+    help: "The -viet recordings in phonics/ (e.g. t-viet.wav); letters and digraphs only.",
+  },
+];
+
+export const phonicsVoiceLabel = (voice: PhonicsVoice) =>
+  PHONICS_VOICES.find((v) => v.value === voice)?.label ?? voice;
+
+// The content of a "phonics_prompt" message.
+export interface PhonicsPrompt {
+  phonics_id: string;
+  letters: string[]; // lower case NFC, without the "-" marker, e.g. ["s", "s", "miss"] or ["sờ-v"]
+  voices?: PhonicsVoice[]; // each item's voicing (older messages: none, all are `voice`)
+  voice: PhonicsVoice; // the dropdown's choice
+  show_letters?: boolean; // the teacher's "include letters/words": shown under the Play button
+}
+
+// Each item's voicing.
+export const itemVoices = (prompt: PhonicsPrompt): PhonicsVoice[] =>
+  prompt.letters.map((_, i) => prompt.voices?.[i] ?? prompt.voice);
+
+// What the student is told the voicing is: the one choice, or "Mixed" when "-" made some items
+// voiceless and others not.
+export const promptVoiceLabel = (prompt: PhonicsPrompt) => {
+  const voices = new Set(itemVoices(prompt));
+  return voices.size === 1 ? phonicsVoiceLabel([...voices][0]) : "Mixed: voiceless and voiced";
+};
+
+// Every non-empty prompt is scorable: all-voiceless uses the voiceless drills, all-voiced uses
+// single/repeat, and voiceless/voiced mixes (e.g. "s-, s-, miss") use the hybrid repeat drill.
+export const canScore = (prompt: PhonicsPrompt) => prompt.letters.length > 0;
+
+// The pronounce mode that plays a sound with this voicing. English is "auto", so a chant like
+// "z, z, is" works: letters and digraphs play their letter sound (assets/phonics/z.wav), words their
+// word clip (assets/phonics/words/is.wav, else synthesized). "viet" plays the recorded
+// `<letter>-viet` clips in PhonicsAnalyser's assets/phonics/.
+export const pronounceModeFor = (voice: PhonicsVoice): PhonicsPronounceMode =>
+  voice === "voiceless" ? "voiceless" : voice === "voiced_english" ? "auto" : "viet";
+
+// Teacher only. `letters`: separated by commas or spaces ("z, z, is"); "s-" = voiceless s.
+// Django refuses an item that can't be played with its voicing (a word as voiceless, say).
+export async function sendPhonicsToStudents(letters: string, voice: PhonicsVoice, showLetters = false): Promise<PhonicsPrompt> {
+  const res = await api.post<PhonicsPrompt>("/api/phonics/send/", { letters, voice, show_letters: showLetters });
+  return res.data;
+}
+
+// Scores the student's recording of the sent sounds with PhonicsAnalyser (Django's
+// /api/phonics/attempt/). One sound: a single drill. Several: a repeat drill over the sequence, which
+// splits the recording into one sound each and scores them in order. All-voiceless uses the
+// voiceless drills; voiceless/voiced mixes re-attach the trailing "-" marker on voiceless items so
+// PhonicsAnalyser's hybrid repeat drill scores each "-" slot as air-only voiceless and the remaining
+// slots as English letters/words; all-voiced uses single/repeat (mode "auto").
+export function scorePhonicsTake(prompt: PhonicsPrompt, wav: Blob): Promise<PhonicsAttemptResult> {
+  const voices = itemVoices(prompt);
+  const allVoiceless = voices.every((v) => v === "voiceless");
+  const hasVoiceless = voices.some((v) => v === "voiceless");
+  const several = prompt.letters.length > 1;
+  const target =
+    !allVoiceless && hasVoiceless
+      ? prompt.letters.map((l, i) => (voices[i] === "voiceless" ? `${l}${VOICELESS_MARKER}` : l)).join(", ")
+      : prompt.letters.join(", ");
+  return submitPhonicsAttempt({
+    audio: wav,
+    target,
+    drillType: allVoiceless ? (several ? "voiceless_repeat" : "voiceless") : several ? "repeat" : "single",
+    mode: !allVoiceless && !several ? "auto" : undefined,
+  });
+}
+
+// A student's handed-in take, as Django keeps it (latest per student) and sends it to the teacher
+// ("phonics_result"). `score` is null when an older take wasn't scored.
+export interface PhonicsTake {
+  user_name: string;
+  phonics_id: string;
+  attempt: number;
+  submitted_at: string;
+  recording_s3_key: string;
+  score: {
+    overall_score: number;
+    grade: string;
+    feedback: string[];
+    sounds: { target: string; score: number | null; grade: string; missing: boolean }[];
+  } | null;
+}
+
+// The sent exercise, as Django keeps it.
+export interface PhonicsExercise extends PhonicsPrompt {
+  sent_at: string;
+}
+
+// A student hands in their take: the recording (saved to S3) and their Get Score reply, if any.
+export async function submitPhonicsTake(prompt: PhonicsPrompt, wav: Blob, result: PhonicsAttemptResult | null): Promise<PhonicsTake> {
+  const form = new FormData();
+  form.append("phonics_id", prompt.phonics_id);
+  form.append("recorded_file", wav, "recording.wav");
+  if (result) form.append("result", JSON.stringify(result));
+  const res = await api.post<PhonicsTake>("/api/phonics/submit/", form);
+  return res.data;
+}
+
+// Teacher only: the latest sent exercise (or `phonicsId`) and each student's latest take.
+export async function loadPhonicsResults(phonicsId?: string): Promise<{ exercise: PhonicsExercise | null; results: PhonicsTake[] }> {
+  const res = await api.get("/api/phonics/results/", { params: phonicsId ? { phonics_id: phonicsId } : {} });
+  return res.data;
+}
+
+// Teacher only: a student's latest handed-in recording, as a URL the player can use.
+export async function loadPhonicsRecording(take: PhonicsTake): Promise<string> {
+  const res = await api.get("/api/phonics/recording/", {
+    params: { phonics_id: take.phonics_id, user_name: take.user_name },
+    responseType: "blob",
+  });
+  return URL.createObjectURL(res.data as Blob);
+}

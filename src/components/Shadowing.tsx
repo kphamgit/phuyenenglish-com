@@ -697,7 +697,7 @@ export default function Shadowing() {
     };
 
     return (
-        <div className="mt-10 bg-gray-200 p-3 rounded-md flex flex-col gap-3">
+        <div className="bg-gray-200 p-3 rounded-md flex flex-col gap-3">
             <h3 className="text-lg font-bold">Speaking</h3>
             {/* Reference Audio: a sentence saved in S3, or a new one made with a TTS provider. */}
             <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">

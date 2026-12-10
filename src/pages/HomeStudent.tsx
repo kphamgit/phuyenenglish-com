@@ -34,6 +34,8 @@ import DictionaryLookup from "../components/DictionaryLookup";
 import VoiceAnswerRecorder from "../components/chat/VoiceAnswerRecorder";
 import StudentShadowing from "../components/shadowing/StudentShadowing";
 import type { ShadowingPrompt } from "../components/shadowing/evaluation";
+import StudentPhonics from "../components/phonics/StudentPhonics";
+import type { PhonicsPrompt } from "../components/phonics/phonicsPrompt";
 import { ttsTextOf, playPromptTts, stripSsml, shouldSkipTts } from "../components/chat/tts";
 import { renderVietPron } from "../components/vietPron";
 import { playWord } from "../components/shared/wordAudio";
@@ -41,13 +43,14 @@ import { playWord } from "../components/shared/wordAudio";
 type HomeTab = "playground" | "quizzes";
 
 // The teacher's live activities that are shown in Playground.
-type ActivityKind = "image" | "video" | "text" | "recording" | "shadowing";
+type ActivityKind = "image" | "video" | "text" | "recording" | "shadowing" | "phonics";
 const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     image: "an image",
     video: "a video",
     text: "a message",
     recording: "a recording prompt",
     shadowing: "a shadowing exercise",
+    phonics: "phonics sounds to listen to",
 };
 type Unseen = { kind: ActivityKind; toast: boolean };
 // What the current activity is called in the Accept toast ("…in place of the image").
@@ -57,6 +60,7 @@ const CURRENT_NAMES: Record<ActivityKind, string> = {
     text: "the message",
     recording: "the recording prompt",
     shadowing: "your shadowing exercise",
+    phonics: "the phonics sounds",
 };
 // The content of live activities, by kind: what an arriving message brings.
 interface ActivityContent {
@@ -65,6 +69,7 @@ interface ActivityContent {
     text?: { content: string; marked: MarkedWord[] };
     recording?: { prompt: string; raw: string; voice?: string; skipTts: boolean };
     shadowing?: ShadowingPrompt;
+    phonics?: PhonicsPrompt;
 }
 // Activities held back while Playground shows another one, until the student accepts: the newest
 // one's kind (shown in the toast, opened on Accept) and the content of each held kind (all applied
@@ -83,12 +88,13 @@ interface SavedLiveActivities {
         answer: { english: string; vietnamese: string | null } | null;
     } | null;
     shadowing: ShadowingPrompt | null;
+    phonics: PhonicsPrompt | null;
     active: ActivityKind | null; // the activity Playground shows
     incoming: Incoming | null;
     unseen: Unseen[];
 }
 const NO_LIVE_ACTIVITIES: SavedLiveActivities = {
-    image: null, video: null, text: null, markedWords: [], sr: null, shadowing: null, active: null, incoming: null, unseen: [],
+    image: null, video: null, text: null, markedWords: [], sr: null, shadowing: null, phonics: null, active: null, incoming: null, unseen: [],
 };
 const liveActivitiesKey = (name: string) => `live_activities:${name}`;
 
@@ -115,6 +121,10 @@ function HomeStudent() {
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
     const [showAssignmentModal, setShowAssignmentModal] = useState(false);
     const [showVocabReview, setShowVocabReview] = useState(false);
+    // Cards due for review now, shown on the "Vocabulary Review" button. Counted by the same
+    // endpoint the review uses, so the number matches what the review will show. Refreshed when
+    // the review or the new-word pop-up closes (both can change which cards are due).
+    const [dueCount, setDueCount] = useState<number | null>(null);
     // Latest image the teacher pushed to students (presigned S3 url), shown outside a live quiz.
     const { name } = useSelector((state: { user: { name: string; isLoggedIn: boolean } }) => state.user);
     // The live activities as saved in this browser tab, so a reload doesn't lose them.
@@ -127,6 +137,15 @@ function HomeStudent() {
     // Card shown for immediate review when the student clicks a marked (sense-tagged) word.
     // `autoPlay` = whether the panel should autoplay its audio (only when lemma differs from surface).
     const [reviewCard, setReviewCard] = useState<{ card: ReviewCard; autoPlay: boolean; audioMissing: boolean; surfaceWord: string } | null>(null);
+    const reviewOpen = showVocabReview || reviewCard !== null;
+    useEffect(() => {
+        if (reviewOpen) return;
+        let cancelled = false;
+        api.get('/api/cards/due/')
+            .then((res) => { if (!cancelled) setDueCount((res.data.due_cards ?? []).length); })
+            .catch((err) => console.error('Error counting due cards:', err));
+        return () => { cancelled = true; };
+    }, [reviewOpen]);
     // Card whose definition is shown on a repeat click of a marked word (read-only, no rating).
     const [definitionCard, setDefinitionCard] = useState<{ card: ReviewCard; autoPlay: boolean; audioMissing: boolean; surfaceWord: string } | null>(null);
     // Words the teacher marked "to learn" in the pushed text; shown to the student as buttons.
@@ -183,6 +202,8 @@ function HomeStudent() {
     // Playground shows one activity at a time: the latest. Its Shadowing exercise is kept here
     // (StudentShadowing shows it).
     const [shadowingPrompt, setShadowingPrompt] = useState<ShadowingPrompt | null>(saved.shadowing);
+    // The letters or digraphs the teacher sent from the Phonics tab (StudentPhonics shows them).
+    const [phonicsPrompt, setPhonicsPrompt] = useState<PhonicsPrompt | null>(saved.phonics);
     const [activeKind, setActiveKind] = useState<ActivityKind | null>(saved.active);
     const [incoming, setIncoming] = useState<Incoming | null>(saved.incoming);
     // What Playground is showing (the active activity, if it's still there: image, video, text
@@ -193,7 +214,8 @@ function HomeStudent() {
         (activeKind === "video" && !!liveVideoUrl) ||
         (activeKind === "text" && !!liveTextContent) ||
         srActive ||
-        (activeKind === "shadowing" && !!shadowingPrompt);
+        (activeKind === "shadowing" && !!shadowingPrompt) ||
+        (activeKind === "phonics" && !!phonicsPrompt);
 
     // What the message handler (subscribed once) needs to see of the current view.
     const viewRef = useRef({ homeTab, showingActivity, incoming });
@@ -218,6 +240,7 @@ function HomeStudent() {
             setSrMicDisabled(false);
         }
         if (c.shadowing) setShadowingPrompt(c.shadowing);
+        if (c.phonics) setPhonicsPrompt(c.phonics);
     };
 
     // A recording prompt is spoken when it's shown (unless it has a pronunciation help).
@@ -270,11 +293,12 @@ function HomeStudent() {
                   }
                 : null,
             shadowing: shadowingPrompt,
+            phonics: phonicsPrompt,
             active: activeKind,
             incoming,
             unseen,
         });
-    }, [name, liveImageUrl, liveVideoUrl, liveTextContent, liveTextMarkedWords, srPrompt, srPromptRaw, srVoice, srSkipTts, srMicDisabled, srAnswer, shadowingPrompt, activeKind, incoming, unseen]);
+    }, [name, liveImageUrl, liveVideoUrl, liveTextContent, liveTextMarkedWords, srPrompt, srPromptRaw, srVoice, srSkipTts, srMicDisabled, srAnswer, shadowingPrompt, phonicsPrompt, activeKind, incoming, unseen]);
 
     const {eventEmitter, websocketRef} = useWebSocket();
 
@@ -338,6 +362,11 @@ function HomeStudent() {
             console.log("HomeStudent: shadowing sentence_viet:", shadowing.sentence_viet ?? "(none sent)");
             if (shadowing.sentence_viet) console.table(shadowing.sentence_viet);
             arrive("shadowing", { shadowing });
+            chimeAudioRef.current?.play().catch(() => {});
+        }
+        else if (data.message_type === "phonics_prompt") {
+            // Letters or digraphs to listen to, sent from the teacher's Phonics tab.
+            arrive("phonics", { phonics: data.content as PhonicsPrompt });
             chimeAudioRef.current?.play().catch(() => {});
         }
         else if (data.message_type === "live_quiz_terminated") {
@@ -535,7 +564,10 @@ function HomeStudent() {
                     :
                     <>
                     {/* Top-level tabs (locked while taking a quiz, so it isn't left half done). */}
-                    <div role="tablist" aria-label="Home" className="flex gap-1 bg-cyan-300 px-10 pt-2">
+                    {/* Tab row: the tabs, then the Vocabulary Review button and the dictionary lookup
+                        (with its language dropdown), so these stay visible on every tab. */}
+                    <div className="flex items-end gap-4 bg-cyan-300 px-10 pt-2">
+                    <div role="tablist" aria-label="Home" className="flex gap-1">
                         {HOME_TABS.map(([tab, label]) => (
                             <button
                                 key={tab}
@@ -562,6 +594,21 @@ function HomeStudent() {
                             </button>
                         ))}
                     </div>
+                        <div className="ml-auto flex items-center gap-2 pb-2">
+                            <button
+                                onClick={() => setShowVocabReview(true)}
+                                disabled={inQuiz}
+                                className={`text-white text-sm px-3 py-1 rounded-md whitespace-nowrap ${
+                                    dueCount ? "bg-amber-700 hover:bg-amber-800" : "bg-green-600 hover:bg-green-800"
+                                } ${
+                                    inQuiz ? "opacity-50 cursor-not-allowed" : ""
+                                }`}
+                            >
+                                Vocabulary Review{dueCount !== null && ` (${dueCount})`}
+                            </button>
+                            <DictionaryLookup />
+                        </div>
+                    </div>
                     {homeTab === "quizzes" && (
                     <div className="flex flex-col bg-cyan-200 py-2 px-10">
                         <div className='col-span-9 text-lg m-1 flex items-start justify-between gap-4'>
@@ -571,18 +618,6 @@ function HomeStudent() {
                                 onShowAssignments={() => setShowAssignmentModal(true)}
                                 disabled={inQuiz}
                             />
-                            <div className="flex items-center gap-2">
-                                <button
-                                    onClick={() => setShowVocabReview(true)}
-                                    disabled={inQuiz}
-                                    className={`text-white bg-green-600 text-sm px-3 py-1 rounded-md hover:bg-green-800 whitespace-nowrap ${
-                                        inQuiz ? "opacity-50 cursor-not-allowed" : ""
-                                    }`}
-                                >
-                                    Vocabulary Review
-                                </button>
-                                <DictionaryLookup />
-                            </div>
                         </div>
                     </div>
                     )}
@@ -598,7 +633,7 @@ function HomeStudent() {
                     <div role="tabpanel" aria-label="Playground" hidden={homeTab !== "playground"} className="bg-cyan-200 px-10 py-6 min-h-[50vh]">
                         <p className="text-2xl font-bold text-cyan-900">Play Ground</p>
                         {!showingActivity && (
-                            <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, recordings, shadowing) appears here.</p>
+                            <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, recordings, shadowing, phonics) appears here.</p>
                         )}
                         {activeKind === "image" && liveImageUrl && (
                             <div className="flex flex-col items-center my-4">
@@ -695,6 +730,12 @@ function HomeStudent() {
                             key={shadowingPrompt?.shadowing_id ?? "none"}
                             prompt={shadowingPrompt}
                             hidden={activeKind !== "shadowing"}
+                        />
+                        {/* Keyed by the exercise, so its sounds are fetched afresh. */}
+                        <StudentPhonics
+                            key={phonicsPrompt?.phonics_id ?? "none"}
+                            prompt={phonicsPrompt}
+                            hidden={activeKind !== "phonics"}
                         />
                     </div>
                     {/* The units and quizzes pages; kept mounted (hidden) on Playground. */}

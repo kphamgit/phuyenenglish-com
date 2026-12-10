@@ -8,9 +8,10 @@ import { useRecorder } from "./useRecorder";
 // Student side of Shadowing: the exercise the teacher sent (HomeStudent receives the
 // "shadowing_prompt" ws message, keeps it and passes it here, keyed by its shadowing_id so a new
 // exercise starts clean). Shows the sentence and the reference to play, lets the student record
-// themselves repeating it, sends the recording to Django (/api/shadowing/assess/, scored by
-// VoiceAnalyzer_Claude with the teacher's options), and shows the result in the exercise's place.
-// The teacher gets the same result separately.
+// themselves repeating it, and Get Score sends the recording to Django (/api/shadowing/assess/,
+// scored by VoiceAnalyzer_Claude with the teacher's options) and shows the result in the exercise's
+// place. Only Submit (in the result) hands the take in (/api/shadowing/submit/): the teacher then
+// gets it, and Retry goes away. The Phonics view (StudentPhonics) works the same way.
 
 // Shown under the sentence when it has links, in place of "Connected words: link them smoothly:" and
 // the list of linked pairs (the arches in the sentence show them).
@@ -23,16 +24,22 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
     const [assessing, setAssessing] = useState(false);
     const [result, setResult] = useState<EvaluationResult | null>(null);
     const [submitError, setSubmitError] = useState<string | null>(null);
+    // Get Score's one-time token: Submit (in the result view) hands that scored take in to the teacher.
+    const [takeToken, setTakeToken] = useState<string | null>(null);
+    const [handIn, setHandIn] = useState<"idle" | "sending" | "sent">("idle");
     const error = recorderError ?? submitError;
 
     // A new take replaces the scores of the previous one.
     const record = () => {
         setResult(null);
         setSubmitError(null);
+        setTakeToken(null);
+        setHandIn("idle");
         void startRecording();
     };
 
-    const submit = async () => {
+    // Get Score: scored for the student only; nothing reaches the teacher until Submit.
+    const getScore = async () => {
         if (!prompt || !take || assessing) return;
         setAssessing(true);
         setSubmitError(null);
@@ -41,7 +48,9 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
             form.append("shadowing_id", prompt.shadowing_id);
             form.append("recorded_file", take.wav, "recording.wav");
             const res = await api.post("/api/shadowing/assess/", form);
-            setResult(res.data as EvaluationResult);
+            const { take_token, ...evaluation } = res.data as EvaluationResult & { take_token?: string };
+            setTakeToken(take_token ?? null);
+            setResult(evaluation as EvaluationResult);
         } catch (err) {
             console.error("StudentShadowing: assessment failed:", err);
             const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
@@ -51,11 +60,33 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
         }
     };
 
+    // Submit: the scored take (the same recording) is kept and the teacher's Speaking tab gets it.
+    const submit = async () => {
+        if (!prompt || !take || !takeToken || handIn !== "idle") return;
+        setHandIn("sending");
+        setSubmitError(null);
+        try {
+            const form = new FormData();
+            form.append("shadowing_id", prompt.shadowing_id);
+            form.append("take_token", takeToken);
+            form.append("recorded_file", take.wav, "recording.wav");
+            await api.post("/api/shadowing/submit/", form);
+            setHandIn("sent");
+        } catch (err) {
+            console.error("StudentShadowing: submitting failed:", err);
+            const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+            setSubmitError(message ?? "Submitting your recording failed. Please try again.");
+            setHandIn("idle");
+        }
+    };
+
     // Retry: clears the recording and its score, so the student records a new take.
     const retry = () => {
         reset();
         setResult(null);
         setSubmitError(null);
+        setTakeToken(null);
+        setHandIn("idle");
     };
 
     if (!prompt || hidden) return null;
@@ -75,12 +106,27 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                             <audio key={take.url} src={take.url} controls className="min-w-0 flex-1" />
                         </label>
                     )}
-                    <button
-                        onClick={retry}
-                        className="self-center px-5 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold"
-                    >
-                        Retry
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                        {/* Once handed in, the take is final: no Retry. */}
+                        {handIn !== "sent" && (
+                            <button
+                                onClick={retry}
+                                disabled={handIn === "sending"}
+                                className="px-5 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold disabled:opacity-50"
+                            >
+                                Retry
+                            </button>
+                        )}
+                        <button
+                            onClick={() => void submit()}
+                            disabled={handIn !== "idle" || !takeToken}
+                            className="px-5 py-2 rounded-md bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {handIn === "sending" ? "Submitting…" : handIn === "sent" ? "Submitted" : "Submit"}
+                        </button>
+                    </div>
+                    {handIn === "sent" && <p className="text-center text-sm text-green-700">✓ Sent to your teacher.</p>}
+                    {submitError && <p className="text-red-600 text-center" role="alert">⚠️ {submitError}</p>}
                 </div>
             </div>
         );
@@ -145,11 +191,11 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                             <audio key={take.url} src={take.url} controls className="min-w-0 flex-1" />
                         </label>
                         <button
-                            onClick={() => void submit()}
+                            onClick={() => void getScore()}
                             disabled={assessing}
                             className="self-center px-5 py-2 rounded-md bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50"
                         >
-                            {assessing ? "Scoring… (this can take a few seconds)" : "Submit"}
+                            {assessing ? "Scoring… (this can take a few seconds)" : "Get Score"}
                         </button>
                     </div>
                 )}

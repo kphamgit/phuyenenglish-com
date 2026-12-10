@@ -76,6 +76,8 @@ interface BaseWebSocketMessageProps {
   "chat_history" |
   "shadowing_prompt" |
   "shadowing_result" |
+  "phonics_prompt" |
+  "phonics_result" |
   "REDIS_DATA" |
   "terminate_live_quiz";
   content: any;

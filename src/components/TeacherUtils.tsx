@@ -39,7 +39,7 @@ export default function TeacherUtils() {
   };
 
   return (
-    <div className="m-4 p-4 bg-white rounded-md min-h-40">
+    <div className="mx-4 mb-4 mt-[30px] p-4 bg-white rounded-md min-h-40">
       <h3 className="text-lg font-bold mb-2">Create Word Audio (Matilda)</h3>
       <p className="text-sm text-gray-600 mb-2">
         Creates two versions of the word in Matilda's voice (ElevenLabs): normal speed and slow.

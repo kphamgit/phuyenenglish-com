@@ -2,7 +2,7 @@ import api from "../../api";
 
 export type PhonicsDrillType = "single" | "repeat" | "voiceless" | "voiceless_repeat";
 export type PhonicsSingleMode = "auto" | "letter" | "word" | "letter_name";
-export type PhonicsPronounceMode = PhonicsSingleMode | "voiceless";
+export type PhonicsPronounceMode = PhonicsSingleMode | "voiceless" | "viet";
 
 /**
  * Raw microphone constraints required for accurate phonics & voiceless scoring.
@@ -51,6 +51,17 @@ export interface PhonicsDiagnostics {
   coaching_tip: string | null;
 }
 
+export interface PhonicsGuardEvaluation {
+  guard_target: string;
+  guard_phoneme: string;
+  triggered: boolean;
+  target_similarity: number | null;
+  guard_similarity: number | null;
+  target_max_prob: number;
+  guard_max_prob: number;
+  reason: string | null;
+}
+
 export interface PhonicsSingleResult {
   drill_type?: "single";
   target: string;
@@ -63,6 +74,9 @@ export interface PhonicsSingleResult {
   heard_phonemes: string[];
   phoneme_scores: PhonicsPhonemeScore[];
   phonics_diagnostics?: PhonicsDiagnostics | null;
+  guard_against?: string[];
+  guarded_confusion_detected?: boolean;
+  guard_results?: PhonicsGuardEvaluation[];
   feedback: string[];
   warnings: string[];
   audio_duration_ms: number;
@@ -81,9 +95,10 @@ export interface PhonicsOccurrenceScore {
   heard_phonemes: string[];
   purity_score: number | null;
   vietnamese_habit_detected: boolean;
+  guarded_confusion_detected?: boolean;
   feedback: string[];
   missing?: boolean;
-  result: PhonicsSingleResult | null;
+  result: PhonicsSingleResult | VoicelessSingleResult | null;
 }
 
 export interface PhonicsRepeatResult {
@@ -101,6 +116,8 @@ export interface PhonicsRepeatResult {
   warnings: string[];
   audio_duration_ms: number;
   model_id: string;
+  guard_against?: string[];
+  guarded_confusion_count?: number;
 }
 
 export interface VoicelessDiagnostics {
@@ -210,6 +227,7 @@ export interface SubmitPhonicsAttemptParams {
   drillType?: PhonicsDrillType;
   mode?: PhonicsSingleMode;
   expectedCount?: number;
+  guardAgainst?: string;
   filename?: string;
 }
 
@@ -228,6 +246,9 @@ export async function submitPhonicsAttempt<T extends PhonicsAttemptResult = Phon
   }
   if (typeof params.expectedCount === "number") {
     form.append("expected_count", String(params.expectedCount));
+  }
+  if (params.guardAgainst && params.guardAgainst.trim()) {
+    form.append("guard_against", params.guardAgainst.trim());
   }
 
   const res = await api.post<T>("/api/phonics/attempt/", form, {

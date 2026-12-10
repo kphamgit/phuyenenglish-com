@@ -14,8 +14,9 @@ import Navbar from "../components/Navbar";
 import DictionaryLookup from "../components/DictionaryLookup";
 import TeacherUtils from "../components/TeacherUtils";
 import Shadowing from "../components/Shadowing";
+import PhonicsPanel from "../components/phonics/PhonicsPanel";
 
-type TeacherTab = "control" | "navbar" | "utils" | "shadowing";
+type TeacherTab = "control" | "navbar" | "utils" | "shadowing" | "phonics";
 
 function HomeTeacher() {
 
@@ -63,6 +64,9 @@ function HomeTeacher() {
                     <button className={tabClass("shadowing")} onClick={() => setActiveTab("shadowing")}>
                         Speaking
                     </button>
+                    <button className={tabClass("phonics")} onClick={() => setActiveTab("phonics")}>
+                        Phonics
+                    </button>
                     <div className="ml-auto pb-2">
                         <DictionaryLookup mode="teacher" />
                     </div>
@@ -70,7 +74,7 @@ function HomeTeacher() {
 
                 {/* Tab content */}
                 {activeTab === "control" ? (
-                    <TeacherControlPanel ref={teacherControlPanelRef} live_quiz_id={liveQuizId} />
+                    <div className="mt-[30px] *:mt-0"><TeacherControlPanel ref={teacherControlPanelRef} live_quiz_id={liveQuizId} /></div>
                 ) : activeTab === "navbar" ? (
                     <>
                         <Navbar role="teacher" levels={levels} />
@@ -79,10 +83,12 @@ function HomeTeacher() {
                     </>
                 ) : activeTab === "utils" ? (
                     <TeacherUtils />
+                ) : activeTab === "phonics" ? (
+                    <PhonicsPanel />
                 ) : null}
                 {/* Kept mounted (only hidden) so a sentence, its reference audio and test recordings
                     survive switching tabs. */}
-                <div className={activeTab === "shadowing" ? "" : "hidden"}>
+                <div className={activeTab === "shadowing" ? "mt-[30px]" : "hidden"}>
                     <Shadowing />
                 </div>
             </div>
