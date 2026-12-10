@@ -43,6 +43,7 @@ export interface PhonicsPrompt {
   voices?: PhonicsVoice[]; // each item's voicing (older messages: none, all are `voice`)
   voice: PhonicsVoice; // the dropdown's choice
   show_letters?: boolean; // the teacher's "include letters/words": shown under the Play button
+  video_id?: string | null; // the teacher's "Include video": a YouTube video ID, shown to the students
 }
 
 // Each item's voicing.
@@ -69,8 +70,19 @@ export const pronounceModeFor = (voice: PhonicsVoice): PhonicsPronounceMode =>
 
 // Teacher only. `letters`: separated by commas or spaces ("z, z, is"); "s-" = voiceless s.
 // Django refuses an item that can't be played with its voicing (a word as voiceless, say).
-export async function sendPhonicsToStudents(letters: string, voice: PhonicsVoice, showLetters = false): Promise<PhonicsPrompt> {
-  const res = await api.post<PhonicsPrompt>("/api/phonics/send/", { letters, voice, show_letters: showLetters });
+// `videoUrl`: a YouTube link (Django checks it and sends the students its video ID).
+export async function sendPhonicsToStudents(
+  letters: string,
+  voice: PhonicsVoice,
+  showLetters = false,
+  videoUrl = "",
+): Promise<PhonicsPrompt> {
+  const res = await api.post<PhonicsPrompt>("/api/phonics/send/", {
+    letters,
+    voice,
+    show_letters: showLetters,
+    video_url: videoUrl.trim(),
+  });
   return res.data;
 }
 

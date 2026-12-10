@@ -85,6 +85,10 @@ export default function PhonicsPanel() {
   const [sendVoice, setSendVoice] = useState<PhonicsVoice>("voiceless");
   // "include letters/words": the students see them under the Play button (off: listening only).
   const [sendShowLetters, setSendShowLetters] = useState(false);
+  // "Include video": a coaching video (an unlisted YouTube link, say) the students watch with the
+  // sounds. Ticked, the link is required.
+  const [sendIncludeVideo, setSendIncludeVideo] = useState(false);
+  const [sendVideoUrl, setSendVideoUrl] = useState("");
   const [sending, setSending] = useState(false);
   const [sendMessage, setSendMessage] = useState<{ ok: boolean; text: string } | null>(null);
   // "Play string": the teacher hears the input as the students' Play button would play it. Clips are
@@ -175,17 +179,21 @@ export default function PhonicsPanel() {
 
   const sendToStudents = async () => {
     if (!sendLetters.trim() || sending) return;
+    if (sendIncludeVideo && !sendVideoUrl.trim()) {
+      setSendMessage({ ok: false, text: "Enter the video link, or untick “Include video”." });
+      return;
+    }
     setSending(true);
     setSendMessage(null);
     try {
-      const sent = await sendPhonicsToStudents(sendLetters, sendVoice, sendShowLetters);
+      const sent = await sendPhonicsToStudents(sendLetters, sendVoice, sendShowLetters, sendIncludeVideo ? sendVideoUrl : "");
       setSentId(sent.phonics_id);
       // As the teacher would write it: the dropdown's choice, and "-" on the items it made voiceless.
       const voices = itemVoices(sent);
       const items = sent.letters.map((l, i) => (voices[i] === "voiceless" && sent.voice !== "voiceless" ? `${l}${VOICELESS_MARKER}` : l));
       setSendMessage({
         ok: true,
-        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)}) to the students.`,
+        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.video_id ? " with the video" : ""} to the students.`,
       });
     } catch (err) {
       setSendMessage({ ok: false, text: errorText(err, "Sending") });
@@ -372,10 +380,26 @@ export default function PhonicsPanel() {
           <span className={`text-sm ${sendMessage.ok ? "text-green-700" : "text-red-700"}`}>{sendMessage.text}</span>
         )}
       </div>
-      <label className="flex items-center gap-2 text-sm text-gray-800">
-        <input type="checkbox" checked={sendShowLetters} onChange={(e) => setSendShowLetters(e.target.checked)} />
-        include letters/words
-      </label>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <label className="flex items-center gap-2 text-sm text-gray-800">
+          <input type="checkbox" checked={sendShowLetters} onChange={(e) => setSendShowLetters(e.target.checked)} />
+          include letters/words
+        </label>
+        <label className="flex items-center gap-2 text-sm text-gray-800">
+          <input type="checkbox" checked={sendIncludeVideo} onChange={(e) => setSendIncludeVideo(e.target.checked)} />
+          Include video
+        </label>
+        {sendIncludeVideo && (
+          <input
+            type="url"
+            value={sendVideoUrl}
+            onChange={(e) => setSendVideoUrl(e.target.value)}
+            placeholder="https://youtu.be/…"
+            aria-label="Video URL"
+            className={`${input} w-80 text-sm`}
+          />
+        )}
+      </div>
       <p className="m-0 text-sm text-gray-600 leading-relaxed">{PHONICS_VOICES.find((v) => v.value === sendVoice)?.help}</p>
       {/* The "-" marker: per-item voicing in one send. */}
       <p className="m-0 text-sm text-gray-600 leading-relaxed">

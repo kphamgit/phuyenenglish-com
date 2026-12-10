@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
 import { useRecorder } from "../shadowing/useRecorder";
 import { type PhonicsAttemptResult } from "./phonicsClient";
 import { loadPhonicsItems, phonicsItem, playPhonicsItems } from "./phonicsPlayer";
@@ -20,6 +21,8 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
   const urls = useRef(new Map<string, string>()); // "voice:letter" -> blob url (s- and s differ)
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const [failed, setFailed] = useState(false);
+  // The teacher's coaching video: bumped by "Watch the video" to (re)start it.
+  const [videoPlayKey, setVideoPlayKey] = useState<number | undefined>(undefined);
 
   // Raw takes (no loudness normalising), as the phonics scorer expects; the same as the teacher's
   // Phonics tab.
@@ -133,6 +136,20 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
           <p className="m-0 text-3xl font-bold tracking-wide text-teal-900">{prompt.letters.join(", ")}</p>
         )}
         {failed && <p className="text-sm text-red-700">Couldn't load the sounds.</p>}
+        {/* The teacher's "Include video": a coaching video for these sounds. */}
+        {prompt.video_id && (
+          <div className="flex w-full flex-col items-center gap-2">
+            {/* The player has no YouTube controls: this button (re)starts the video from the top;
+                clicking the video pauses / resumes it. */}
+            <button
+              onClick={() => setVideoPlayKey((k) => (k ?? 0) + 1)}
+              className="px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-medium"
+            >
+              {videoPlayKey === undefined ? "▶ Watch the video" : "↺ Watch again"}
+            </button>
+            <CustomYoutubePlayer videoId={prompt.video_id} startTime={0} stopTime={0} playKey={videoPlayKey} maxWidth="560px" />
+          </div>
+        )}
 
         {result ? (
           <>
