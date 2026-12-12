@@ -7,6 +7,10 @@ import { setUser } from "../redux/userSlice";
 import { useDispatch } from "react-redux";
 import { setPendingAssignments } from "../redux/pendingAssignmentsSlice";
 
+// Registration is shown but switched off for now: set to true to open it again, and set
+// REGISTRATION_OPEN=true on the Django server, which refuses sign-ups otherwise.
+const REGISTRATION_OPEN: boolean = false;
+
 interface FormProps {
     route: string;
     method: "login" | "register";
@@ -21,6 +25,7 @@ function Form({ route, method }: FormProps) {
 
     const [username, setUsername] = useState(user_name_env);
     const [password, setPassword] = useState(password_env);
+    const [email, setEmail] = useState(""); // register only: the server requires one
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
@@ -29,12 +34,15 @@ function Form({ route, method }: FormProps) {
 
     const dispatch = useDispatch();
 
+    const closed = method === "register" && !REGISTRATION_OPEN;
+
     const handleSubmit = async (e: any) => {
-        setLoading(true);
         e.preventDefault();
+        if (closed) return;
+        setLoading(true);
 
         try {
-            const res = await api.post(route, { username, password })
+            const res = await api.post(route, method === "register" ? { username, email, password } : { username, password })
             if (method === "login") {
                 localStorage.setItem(ACCESS_TOKEN, res.data.access);
                 localStorage.setItem(REFRESH_TOKEN, res.data.refresh);
@@ -51,7 +59,9 @@ function Form({ route, method }: FormProps) {
                 navigate("/login")
             }
         } catch (error) {
-            alert(error)
+            // What the server says is wrong (e.g. the username is taken), if it's that kind of error.
+            const { status, data } = (error as any).response ?? {};
+            alert(method === "register" && status === 400 && data ? Object.values(data).flat().join("\n") : error)
         } finally {
             setLoading(false)
         }
@@ -78,6 +88,16 @@ function Form({ route, method }: FormProps) {
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="Username"
                 />
+                {method === "register" && (
+                    <input
+                        className="form-input"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="Email"
+                    />
+                )}
                 <input
                     className="form-input"
                     type={showPassword ? "text" : "password"}
@@ -94,9 +114,22 @@ function Form({ route, method }: FormProps) {
                     Show password
                 </label>
                 {loading && <LoadingIndicator />}
-                <button className="form-button" type="submit">
+                <button className="form-button disabled:opacity-50 disabled:cursor-not-allowed" type="submit" disabled={closed}>
                     {name}
                 </button>
+                {method === "login" && (
+                    <button
+                        className="form-button disabled:opacity-50 disabled:cursor-not-allowed"
+                        type="button"
+                        disabled={!REGISTRATION_OPEN}
+                        onClick={() => navigate("/register")}
+                    >
+                        Register
+                    </button>
+                )}
+                {!REGISTRATION_OPEN && (
+                    <p className="text-sm text-gray-600">Registration is not available at the moment.</p>
+                )}
             </form>
         </>
     );

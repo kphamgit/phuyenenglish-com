@@ -5,6 +5,8 @@ import { useWebSocket } from '../context/WebSocketContext';
 import { useSelector } from 'react-redux';
 import { FaAngleDoubleRight } from 'react-icons/fa';
 import { useUserConnections } from '../context/UserConnectionsContext';
+import { groupTargets, type Group } from '../shared/groups';
+import api from '../../api';
 import type { WebSocketMessageProps } from '../shared/types';
 //import type { WebSocketMessageProps } from '../shared/types';
 //import type { RootState } from '../../redux/store';
@@ -52,8 +54,9 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
 
 
     const {websocketRef, eventEmitter} = useWebSocket();
-    // The group tab open in the teacher's control panel: their chat goes to that group (null for students).
-    const { teacherGroup } = useUserConnections();
+    // The teacher picks who a message goes to: all groups or one.
+    const { chatGroupKey, setChatGroupKey, groupsVersion } = useUserConnections();
+    const [groups, setGroups] = useState<Group[] | null>(null); // null until loaded
     
     //const { name, isLoggedIn } = useSelector((state: { user: { name: string; isLoggedIn: boolean } }) => state.user);
     const { name } = useSelector((state: { user: { name: string; isLoggedIn: boolean } }) => state.user);
@@ -158,7 +161,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
         user_name: name, // You can replace this with the actual user name from your state
         audio_url: audioUrl, // forwarded verbatim by the ws-server's general broadcast
         voice, // SR prompts carry the teacher's chosen Neural2 voice (also forwarded verbatim)
-        target_group: teacherGroup?.key,
+        target_group: isStudent ? undefined : chatGroupKey || undefined,
       };
       websocketRef.current.send(JSON.stringify(messageToSend));
       if (echoLocally) {
@@ -171,6 +174,18 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
 
     // Everyone who isn't the teacher is treated as a student.
     const isStudent = name !== "teacher";
+
+    useEffect(() => {
+      if (isStudent) return;
+      api.get('/english/groups/')
+        .then((res) => {
+          const list = res.data as Group[];
+          setGroups(list);
+          // a group that was picked but has been deleted since: back to all groups
+          setChatGroupKey((key) => groupTargets(list).some((t) => t.key === key) ? key : '');
+        })
+        .catch((err) => console.error('ChatPage: could not get the groups:', err));
+    }, [isStudent, groupsVersion, setChatGroupKey]);
 
     // Reset the composer after a message is sent.
     const clearComposer = () => {
@@ -213,7 +228,6 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
                 <ChatBody messages={incomingMessages} />
               </div>
 
-              {teacherGroup && <div className="px-2 text-sm text-gray-700">To: <b>{teacherGroup.label}</b></div>}
               {/* Composer: textarea + buttons */}
               <div className="p-2 border-t border-gray-300 bg-gray-100">
                 <textarea
@@ -233,6 +247,20 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
                   >
                     Send
                   </button>
+                  {!isStudent && (
+                    <select
+                      aria-label="Send to"
+                      title="Who this message goes to"
+                      className="rounded-md border border-gray-400 bg-white px-2 py-1 text-sm text-black"
+                      value={chatGroupKey}
+                      onChange={(e) => setChatGroupKey(e.target.value)}
+                    >
+                      <option value="">All groups</option>
+                      {/* The picked group while the list isn't there: never shown as "All groups". */}
+                      {groups === null && chatGroupKey && <option value={chatGroupKey}>Selected group</option>}
+                      {groupTargets(groups ?? []).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                    </select>
+                  )}
                 </div>
               </div>
             </div>

@@ -3,20 +3,21 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import api from "../api";
 import { NO_GROUP, useUserConnections } from "../components/context/UserConnectionsContext";
+import { groupTargets, type Group } from "../components/shared/groups";
 import TeacherControlPanel, { type TeacherControlRefProps } from "./TeacherControlPanel";
 
-// The teacher's control panel with a tab per group (the teacher app's Groups tab manages them) and
-// one for the students without a group. Each tab is a TeacherControlPanel of its own, so each group
+// The teacher's control panel with a tab per group (the teacher app's Groups tab manages them).
+// Every student should be in a group; a "No group" tab shows up only while some student isn't, so
+// they can still be reached. Each tab is a TeacherControlPanel of its own, so each group
 // can have its own live quiz at the same time; what's sent from a tab (quiz, questions, images,
-// videos, text) and the teacher's chat go to that group only.
+// videos, text) goes to that group only. (The chat box has its own choice of group.)
 
-interface Group { id: number; name: string; group_number: number }
-interface User { username: string; group: number | null }
+interface User { username: string; group: number | null; is_staff: boolean }
 
 const keyOf = (user: User | undefined) => (user?.group != null ? String(user.group) : NO_GROUP);
 
 export default function TeacherGroupPanels({ ref }: { ref: React.Ref<TeacherControlRefProps> }) {
-    const { userRows, groupsVersion, liveQuizzes, teacherGroup, setTeacherGroup } = useUserConnections();
+    const { userRows, groupsVersion, liveQuizzes, teacherGroupKey, setTeacherGroupKey } = useUserConnections();
     const [groups, setGroups] = useState<Group[] | null>(null); // null until loaded
     const [users, setUsers] = useState<User[] | null>(null);
     const [error, setError] = useState(false);
@@ -32,21 +33,10 @@ export default function TeacherGroupPanels({ ref }: { ref: React.Ref<TeacherCont
     const onlineNames = userRows.map((u) => u.name).join("\n");
     useEffect(() => { load(); }, [load, onlineNames, groupsVersion]);
 
-    const tabs = groups === null ? [] : [
-        ...groups.map((g) => ({
-            key: String(g.id),
-            label: g.name === `Group ${g.group_number}` ? g.name : `Group ${g.group_number} (${g.name})`,
-        })),
-        { key: NO_GROUP, label: "No group" },
-    ];
-    const open = tabs.find((t) => t.key === teacherGroup?.key) ?? tabs[0];
-
-    // The open tab is also the group the chat goes to.
-    const openKey = open?.key;
-    const openLabel = open?.label;
-    useEffect(() => {
-        if (openKey && openLabel) setTeacherGroup({ key: openKey, label: openLabel });
-    }, [openKey, openLabel, setTeacherGroup]);
+    const ungrouped = (users ?? []).filter((u) => u.group === null && !u.is_staff).map((u) => u.username);
+    const tabs = groups === null ? [] : groupTargets(groups);
+    if (groups !== null && (ungrouped.length > 0 || liveQuizzes[NO_GROUP])) tabs.push({ key: NO_GROUP, label: "⚠ No group" });
+    const openKey = (tabs.find((t) => t.key === teacherGroupKey) ?? tabs[0])?.key;
 
     useImperativeHandle(ref, () => ({
         terminate_live_quiz: () => { if (openKey) panelRefs.current[openKey]?.terminate_live_quiz(); },
@@ -67,6 +57,12 @@ export default function TeacherGroupPanels({ ref }: { ref: React.Ref<TeacherCont
 
     return (
         <div className="m-10">
+            {tabs.length === 0 && <p>There are no groups yet. Create one in the teacher app's Groups tab.</p>}
+            {ungrouped.length > 0 && (
+                <p className="mb-2 text-sm text-red-700">
+                    Not in a group yet: {ungrouped.join(", ")}. Put them in one in the teacher app (Users → Edit).
+                </p>
+            )}
             <div role="tablist" aria-label="Group to send to" className="flex flex-wrap gap-1 border-b-2 border-green-600">
                 {tabs.map((t) => {
                     const selected = t.key === openKey;
@@ -74,7 +70,7 @@ export default function TeacherGroupPanels({ ref }: { ref: React.Ref<TeacherCont
                         keyOf(users?.find((u) => u.username === r.name)) === t.key).length;
                     return (
                         <button key={t.key} type="button" role="tab" aria-selected={selected}
-                            onClick={() => setTeacherGroup(t)}
+                            onClick={() => setTeacherGroupKey(t.key)}
                             className={`px-3 py-1 rounded-t-md font-medium ${selected
                                 ? "bg-green-600 text-white" : "bg-gray-200 text-gray-700 hover:bg-gray-300"}`}>
                             {t.label} <span className="text-sm font-normal">· {online} online</span>
