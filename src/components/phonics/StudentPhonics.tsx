@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
 import { useRecorder } from "../shadowing/useRecorder";
-import { type PhonicsAttemptResult } from "./phonicsClient";
+import { type PhonicsAttemptResult, type PhonicsOccurrenceScore } from "./phonicsClient";
 import { loadPhonicsItems, phonicsItem, playPhonicsItems } from "./phonicsPlayer";
 import {
   canScore,
@@ -232,9 +232,69 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
 
 const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
 
+// For letter-lead-in chants (e.g. "z, z, is", "s-, s-, miss", "ch, ch, teach"), return only the
+// word occurrence(s) for the student view; the full result (including the leading letters) is still
+// sent to the teacher on Submit. Returns null for all-letter, all-word, or single-sound drills.
+function chantWordOccurrences(result: PhonicsAttemptResult): PhonicsOccurrenceScore[] | null {
+  if (!("occurrences" in result) || result.occurrences.length < 2) return null;
+  const occs = result.occurrences;
+  if (!occs.every((o): o is PhonicsOccurrenceScore => "mode" in o)) return null;
+  const words = occs.filter((o) => o.mode === "word");
+  const letters = occs.filter((o) => o.mode !== "word");
+  return letters.length > 0 && words.length > 0 ? words : null;
+}
+
+const gradeForScore = (n: number) =>
+  n >= 85 ? "Excellent" : n >= 70 ? "Good" : n >= 50 ? "Needs Practice" : "Try Again";
+
 // The score, the analyser's feedback and, for several sounds, a score per sound (numbered, not
-// named, so the letters stay hidden).
+// named, so the letters stay hidden). For letter + word chants (e.g. "z, z, is"), only the word
+// result is displayed to the student while the full assessment is submitted to the teacher.
 function PhonicsResult({ result, several }: { result: PhonicsAttemptResult; several: boolean }) {
+  const chantWords = chantWordOccurrences(result);
+  if (chantWords) {
+    if (chantWords.length === 1) {
+      const word = chantWords[0];
+      return (
+        <div className="flex w-full flex-col items-center gap-2">
+          <p className="m-0">
+            <span className={`text-4xl font-bold ${word.missing ? "text-gray-400" : scoreClass(word.score)}`}>
+              {Math.round(word.score)}
+            </span>
+            <span className="text-gray-600"> / 100 · {word.missing ? "Not heard" : word.grade}</span>
+          </p>
+          {word.feedback.length > 0 && (
+            <ul className="m-0 pl-5 list-disc text-left text-sm text-gray-800">
+              {word.feedback.map((f, i) => <li key={i}>{f}</li>)}
+            </ul>
+          )}
+        </div>
+      );
+    }
+    const avg = chantWords.reduce((sum, w) => sum + w.score, 0) / chantWords.length;
+    return (
+      <div className="flex w-full flex-col items-center gap-2">
+        <p className="m-0">
+          <span className={`text-4xl font-bold ${scoreClass(avg)}`}>{Math.round(avg)}</span>
+          <span className="text-gray-600"> / 100 · {gradeForScore(avg)}</span>
+        </p>
+        <table className="border-collapse text-sm">
+          <tbody>
+            {chantWords.map((o, i) => (
+              <tr key={i}>
+                <td className="border border-gray-300 px-3 py-1 font-semibold">Word {i + 1}</td>
+                <td className={`border border-gray-300 px-3 py-1 ${o.missing ? "text-gray-400" : scoreClass(o.score)}`}>
+                  {o.missing ? "not heard" : `${Math.round(o.score)} · ${o.grade}`}
+                </td>
+                <td className="border border-gray-300 px-3 py-1 text-left text-gray-700">{o.feedback.join(" ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   const occurrences = "occurrences" in result ? result.occurrences : [];
   return (
     <div className="flex w-full flex-col items-center gap-2">

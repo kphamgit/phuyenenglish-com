@@ -1,4 +1,4 @@
-import { fetchPhonicsPronounce } from "./phonicsClient";
+import { fetchPhonicsPronounce, type PhonicsVideosMap } from "./phonicsClient";
 import { VOICELESS_MARKER, pronounceModeFor, type PhonicsVoice } from "./phonicsPrompt";
 
 // Plays a phonics string ("z, z, is", "s-, s-, miss") one sound after another: the student's Play
@@ -18,6 +18,43 @@ export const phonicsItem = (letter: string, voice: PhonicsVoice): PhonicsItem =>
 // An item: letters of any script, hyphens only between letters (PhonicsAnalyser's custom sounds such
 // as "sờ-v", from assets/phonics/words/custom_phonemes.json), then the optional voiceless marker.
 const ITEM = /^(\p{L}+(?:-\p{L}+)*)(-?)$/u;
+const PHONICS_DIGRAPHS = new Set(["ch", "sh", "th", "ng", "wh", "ph", "ck", "qu"]);
+
+export const isLetterOrDigraph = (item: string): boolean =>
+  /^[a-z]$/.test(item) || PHONICS_DIGRAPHS.has(item);
+
+export interface DefaultPhonicsVideoMatch {
+  letter: string;
+  bucket: "voiced" | "voiceless";
+  url: string;
+}
+
+// Look up a saved single-letter coaching video URL (from PhonicsAnalyser's assets/phonics/videos.json).
+// Matches whenever the string has exactly one unique letter/digraph sound (e.g. "z", "z, z, iz",
+// "s-, s-, miss"); returns null for words-only or multi-letter contrast drills ("b, p, b").
+export function findDefaultPhonicsVideo(
+  text: string,
+  voice: PhonicsVoice,
+  videos: PhonicsVideosMap | null,
+): DefaultPhonicsVideoMatch | null {
+  if (!videos || !text.trim()) return null;
+  let items: PhonicsItem[];
+  try {
+    items = parsePhonicsString(text, voice);
+  } catch {
+    return null;
+  }
+  const unique = new Map<string, { letter: string; bucket: "voiced" | "voiceless" }>();
+  for (const it of items) {
+    if (!isLetterOrDigraph(it.letter)) continue;
+    const bucket: "voiced" | "voiceless" = it.voice === "voiceless" ? "voiceless" : "voiced";
+    unique.set(`${bucket}:${it.letter}`, { letter: it.letter, bucket });
+  }
+  if (unique.size !== 1) return null;
+  const only = [...unique.values()][0];
+  const url = videos[only.bucket]?.[only.letter]?.trim();
+  return url ? { ...only, url } : null;
+}
 
 // The teacher's input as Django's /api/phonics/send/ reads it: items separated by commas or spaces,
 // "-" at the end = voiceless whatever `voice` says ("s-"), a "-" inside is part of a custom sound

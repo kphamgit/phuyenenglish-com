@@ -221,6 +221,11 @@ export interface PhonicsHealthResponse {
   voiceless_clips: string[];
 }
 
+export interface PhonicsVideosMap {
+  voiced: Record<string, string>;
+  voiceless: Record<string, string>;
+}
+
 export interface SubmitPhonicsAttemptParams {
   audio: Blob;
   target: string;
@@ -283,5 +288,10 @@ export async function fetchPhonicsPhonemes(
 
 export async function fetchPhonicsHealth(): Promise<PhonicsHealthResponse> {
   const res = await api.get<PhonicsHealthResponse>("/api/phonics/health/");
+  return res.data;
+}
+
+export async function fetchPhonicsVideos(): Promise<PhonicsVideosMap> {
+  const res = await api.get<PhonicsVideosMap>("/api/phonics/videos/");
   return res.data;
 }

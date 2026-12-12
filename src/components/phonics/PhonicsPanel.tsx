@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRecorder } from "../shadowing/useRecorder";
 import PhonicsResults from "./PhonicsResults";
-import { loadPhonicsItems, parsePhonicsString, playPhonicsItems } from "./phonicsPlayer";
+import { findDefaultPhonicsVideo, loadPhonicsItems, parsePhonicsString, playPhonicsItems } from "./phonicsPlayer";
 import {
   fetchPhonicsHealth,
   fetchPhonicsPhonemes,
   fetchPhonicsPronounce,
+  fetchPhonicsVideos,
   submitPhonicsAttempt,
   type PhonicsAttemptResult,
   type PhonicsDrillType,
@@ -14,6 +15,7 @@ import {
   type PhonicsRepeatResult,
   type PhonicsSingleMode,
   type PhonicsSingleResult,
+  type PhonicsVideosMap,
   type VoicelessRepeatResult,
   type VoicelessSingleResult,
 } from "./phonicsClient";
@@ -86,9 +88,12 @@ export default function PhonicsPanel() {
   // "include letters/words": the students see them under the Play button (off: listening only).
   const [sendShowLetters, setSendShowLetters] = useState(false);
   // "Include video": a coaching video (an unlisted YouTube link, say) the students watch with the
-  // sounds. Ticked, the link is required.
+  // sounds. Auto-fills from PhonicsAnalyser's assets/phonics/videos.json when the string has one
+  // unique letter/digraph sound; can still be edited/overridden manually. Ticked, a link is required.
+  const [videos, setVideos] = useState<PhonicsVideosMap | null>(null);
   const [sendIncludeVideo, setSendIncludeVideo] = useState(false);
   const [sendVideoUrl, setSendVideoUrl] = useState("");
+  const videoManuallyEdited = useRef(false);
   const [sending, setSending] = useState(false);
   const [sendMessage, setSendMessage] = useState<{ ok: boolean; text: string } | null>(null);
   // "Play string": the teacher hears the input as the students' Play button would play it. Clips are
@@ -110,8 +115,25 @@ export default function PhonicsPanel() {
         setHealth(null);
         setHealthError(errorText(err, "Checking the phonics server"));
       });
+    fetchPhonicsVideos()
+      .then(setVideos)
+      .catch(() => {});
   };
   useEffect(checkHealth, []);
+
+  // Auto-fill the coaching video URL whenever the phonics string resolves to a single unique
+  // letter/digraph sound that has a default URL in PhonicsAnalyser's assets/phonics/videos.json.
+  const defaultVideo = findDefaultPhonicsVideo(sendLetters, sendVoice, videos);
+  const defaultVideoKey = defaultVideo ? `${defaultVideo.bucket}:${defaultVideo.letter}:${defaultVideo.url}` : "";
+  useEffect(() => {
+    if (defaultVideo) {
+      videoManuallyEdited.current = false;
+      setSendVideoUrl(defaultVideo.url);
+    } else if (!videoManuallyEdited.current) {
+      setSendVideoUrl("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultVideoKey]);
 
   // Free the reference clip's object URL when it's replaced or the panel goes away.
   useEffect(() => () => { if (reference) URL.revokeObjectURL(reference.url); }, [reference]);
@@ -386,18 +408,39 @@ export default function PhonicsPanel() {
           include letters/words
         </label>
         <label className="flex items-center gap-2 text-sm text-gray-800">
-          <input type="checkbox" checked={sendIncludeVideo} onChange={(e) => setSendIncludeVideo(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={sendIncludeVideo}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setSendIncludeVideo(checked);
+              if (checked && !sendVideoUrl.trim() && defaultVideo) {
+                videoManuallyEdited.current = false;
+                setSendVideoUrl(defaultVideo.url);
+              }
+            }}
+          />
           Include video
         </label>
         {sendIncludeVideo && (
-          <input
-            type="url"
-            value={sendVideoUrl}
-            onChange={(e) => setSendVideoUrl(e.target.value)}
-            placeholder="https://youtu.be/…"
-            aria-label="Video URL"
-            className={`${input} w-80 text-sm`}
-          />
+          <>
+            <input
+              type="url"
+              value={sendVideoUrl}
+              onChange={(e) => {
+                videoManuallyEdited.current = true;
+                setSendVideoUrl(e.target.value);
+              }}
+              placeholder="https://youtu.be/…"
+              aria-label="Video URL"
+              className={`${input} w-80 text-sm`}
+            />
+            {defaultVideo && sendVideoUrl.trim() === defaultVideo.url && (
+              <span className="text-xs text-teal-700">
+                Default for {defaultVideo.bucket} &ldquo;{defaultVideo.letter}&rdquo;
+              </span>
+            )}
+          </>
         )}
       </div>
       <p className="m-0 text-sm text-gray-600 leading-relaxed">{PHONICS_VOICES.find((v) => v.value === sendVoice)?.help}</p>
