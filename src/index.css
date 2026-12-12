@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+/* The whole app's font. */
+div {
+  font-family: Arial, sans-serif;
+}

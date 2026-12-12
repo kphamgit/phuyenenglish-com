@@ -11,6 +11,9 @@ import { setPendingAssignments } from "../redux/pendingAssignmentsSlice";
 // REGISTRATION_OPEN=true on the Django server, which refuses sign-ups otherwise.
 const REGISTRATION_OPEN: boolean = false;
 
+const inputClass = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-blue-500 focus:outline-none";
+const buttonClass = "w-full rounded-md px-4 py-2 font-semibold text-white enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+
 interface FormProps {
     route: string;
     method: "login" | "register";
@@ -79,10 +82,10 @@ function Form({ route, method }: FormProps) {
 
     return (
         <>
-            <form onSubmit={handleSubmit} className="form-container">
-                <h1>{name}</h1>
+            <form onSubmit={handleSubmit} className="mx-auto mt-24 flex w-[90%] max-w-sm flex-col gap-4 rounded-xl border border-gray-200 bg-white p-8 shadow-lg">
+                <h1 className="text-center text-2xl font-bold text-gray-800">{name}</h1>
                 <input
-                    className="form-input"
+                    className={inputClass}
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -90,7 +93,7 @@ function Form({ route, method }: FormProps) {
                 />
                 {method === "register" && (
                     <input
-                        className="form-input"
+                        className={inputClass}
                         type="email"
                         required
                         value={email}
@@ -99,13 +102,13 @@ function Form({ route, method }: FormProps) {
                     />
                 )}
                 <input
-                    className="form-input"
+                    className={inputClass}
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Password"
                 />
-                <label className="w-[90%] flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
                     <input
                         type="checkbox"
                         checked={showPassword}
@@ -114,12 +117,12 @@ function Form({ route, method }: FormProps) {
                     Show password
                 </label>
                 {loading && <LoadingIndicator />}
-                <button className="form-button disabled:opacity-50 disabled:cursor-not-allowed" type="submit" disabled={closed}>
+                <button className={`${buttonClass} bg-blue-600 enabled:hover:bg-blue-700`} type="submit" disabled={closed}>
                     {name}
                 </button>
                 {method === "login" && (
                     <button
-                        className="form-button disabled:opacity-50 disabled:cursor-not-allowed"
+                        className={`${buttonClass} mt-4 bg-green-600 enabled:hover:bg-green-700`}
                         type="button"
                         disabled={!REGISTRATION_OPEN}
                         onClick={() => navigate("/register")}
@@ -128,7 +131,7 @@ function Form({ route, method }: FormProps) {
                     </button>
                 )}
                 {!REGISTRATION_OPEN && (
-                    <p className="text-sm text-gray-600">Registration is not available at the moment.</p>
+                    <p className="-mt-2 text-center text-sm text-gray-600">Registration is not available at the moment.</p>
                 )}
             </form>
         </>
