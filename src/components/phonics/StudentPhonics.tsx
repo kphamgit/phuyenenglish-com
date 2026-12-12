@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
 import { useRecorder } from "../shadowing/useRecorder";
-import { type PhonicsAttemptResult, type PhonicsOccurrenceScore } from "./phonicsClient";
+import { type PhonicsAttemptResult, type PhonicsOccurrenceScore, type WordOccurrenceScore } from "./phonicsClient";
 import { loadPhonicsItems, phonicsItem, playPhonicsItems } from "./phonicsPlayer";
 import {
   canScore,
@@ -234,11 +234,12 @@ const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-
 
 // For letter-lead-in chants (e.g. "z, z, is", "s-, s-, miss", "ch, ch, teach"), return only the
 // word occurrence(s) for the student view; the full result (including the leading letters) is still
-// sent to the teacher on Submit. Returns null for all-letter, all-word, or single-sound drills.
-function chantWordOccurrences(result: PhonicsAttemptResult): PhonicsOccurrenceScore[] | null {
+// sent to the teacher on Submit. Returns null for all-letter, all-word (including word_drill such
+// as "ease, ease, easy"), or single-sound drills so all words display.
+function chantWordOccurrences(result: PhonicsAttemptResult): Array<PhonicsOccurrenceScore | WordOccurrenceScore> | null {
   if (!("occurrences" in result) || result.occurrences.length < 2) return null;
   const occs = result.occurrences;
-  if (!occs.every((o): o is PhonicsOccurrenceScore => "mode" in o)) return null;
+  if (!occs.every((o): o is PhonicsOccurrenceScore | WordOccurrenceScore => "mode" in o)) return null;
   const words = occs.filter((o) => o.mode === "word");
   const letters = occs.filter((o) => o.mode !== "word");
   return letters.length > 0 && words.length > 0 ? words : null;

@@ -1,6 +1,6 @@
 import api from "../../api";
 
-export type PhonicsDrillType = "single" | "repeat" | "voiceless" | "voiceless_repeat";
+export type PhonicsDrillType = "single" | "repeat" | "word_drill" | "voiceless" | "voiceless_repeat";
 export type PhonicsSingleMode = "auto" | "letter" | "word" | "letter_name";
 export type PhonicsPronounceMode = PhonicsSingleMode | "voiceless" | "viet";
 
@@ -193,9 +193,71 @@ export interface VoicelessRepeatResult {
   model_id: string;
 }
 
+export interface WordStressDiagnostics {
+  syllable_count: number;
+  expected_stress_index: number;
+  detected_stress_index: number;
+  stress_correct: boolean;
+  stress_score: number;
+  penalty_points: number;
+  syllable_rms_db: number[];
+  syllable_durations_ms: number[];
+  syllable_f0_hz: Array<number | null>;
+  coaching_tip: string | null;
+}
+
+export interface ConsonantCheckDiagnostics {
+  phoneme: string;
+  position: "final" | "linking";
+  status: "good" | "devoiced" | "dropped" | "weak";
+  voiceless_counterpart: string | null;
+  target_prob: number;
+  counterpart_prob: number | null;
+  acoustic_voiced_ratio: number | null;
+  penalty_points: number;
+  coaching_tip: string | null;
+}
+
+export interface WordOccurrenceScore {
+  index: number;
+  target: string;
+  mode: "word";
+  start_ms: number;
+  end_ms: number;
+  duration_ms: number;
+  score: number;
+  grade: string;
+  heard_phonemes: string[];
+  vowel_score: number | null;
+  consonant_checks: ConsonantCheckDiagnostics[];
+  stress_diagnostics: WordStressDiagnostics | null;
+  feedback: string[];
+  missing?: boolean;
+  result: PhonicsSingleResult | null;
+}
+
+export interface WordDrillResult {
+  drill_type?: "word_drill";
+  target: string;
+  items: string[];
+  mode: "word_drill";
+  expected_count: number | null;
+  detected_count: number;
+  passed_count: number;
+  overall_score: number;
+  grade: string;
+  occurrences: WordOccurrenceScore[];
+  feedback: string[];
+  warnings: string[];
+  audio_duration_ms: number;
+  model_id: string;
+  guard_against?: string[];
+}
+
 export type PhonicsAttemptResult =
   | PhonicsSingleResult
   | PhonicsRepeatResult
+  | WordDrillResult
   | VoicelessSingleResult
   | VoicelessRepeatResult;
 

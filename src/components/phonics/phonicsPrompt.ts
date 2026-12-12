@@ -1,6 +1,9 @@
 import api from "../../api";
 import { submitPhonicsAttempt, type PhonicsAttemptResult, type PhonicsPronounceMode } from "./phonicsClient";
 
+const PHONICS_DIGRAPHS = new Set(["ch", "sh", "th", "ng", "wh", "ph", "ck", "qu"]);
+const isLetterOrDigraph = (item: string): boolean => /^[a-z]$/.test(item) || PHONICS_DIGRAPHS.has(item);
+
 // Letters, digraphs or words the teacher sends from the Phonics tab for the students to listen to
 // and repeat. Django's /api/phonics/send/ publishes a "phonics_prompt" message (the ws-server
 // broadcasts it); each student then fetches the sounds from /api/phonics/pronounce/.
@@ -87,16 +90,18 @@ export async function sendPhonicsToStudents(
 }
 
 // Scores the student's recording of the sent sounds with PhonicsAnalyser (Django's
-// /api/phonics/attempt/). One sound: a single drill. Several: a repeat drill over the sequence, which
-// splits the recording into one sound each and scores them in order. All-voiceless uses the
-// voiceless drills; voiceless/voiced mixes re-attach the trailing "-" marker on voiceless items so
-// PhonicsAnalyser's hybrid repeat drill scores each "-" slot as air-only voiceless and the remaining
-// slots as English letters/words; all-voiced uses single/repeat (mode "auto").
+// /api/phonics/attempt/). One sound: a single drill. Several:
+// - all-voiceless -> voiceless_repeat
+// - all-words (e.g. "ease, ease, easy", "please, please, pleasing") -> word_drill (checks
+//   dropped/devoiced final & linking consonants, vowel quality, and word stress)
+// - letters or letter+word chants (e.g. "z, z, is", "s-, s-, miss") -> repeat (re-attaching
+//   trailing "-" on voiceless items for hybrid scoring).
 export function scorePhonicsTake(prompt: PhonicsPrompt, wav: Blob): Promise<PhonicsAttemptResult> {
   const voices = itemVoices(prompt);
   const allVoiceless = voices.every((v) => v === "voiceless");
   const hasVoiceless = voices.some((v) => v === "voiceless");
   const several = prompt.letters.length > 1;
+  const allWords = several && !hasVoiceless && prompt.letters.every((l) => !isLetterOrDigraph(l));
   const target =
     !allVoiceless && hasVoiceless
       ? prompt.letters.map((l, i) => (voices[i] === "voiceless" ? `${l}${VOICELESS_MARKER}` : l)).join(", ")
@@ -104,7 +109,13 @@ export function scorePhonicsTake(prompt: PhonicsPrompt, wav: Blob): Promise<Phon
   return submitPhonicsAttempt({
     audio: wav,
     target,
-    drillType: allVoiceless ? (several ? "voiceless_repeat" : "voiceless") : several ? "repeat" : "single",
+    drillType: allVoiceless
+      ? (several ? "voiceless_repeat" : "voiceless")
+      : allWords
+        ? "word_drill"
+        : several
+          ? "repeat"
+          : "single",
     mode: !allVoiceless && !several ? "auto" : undefined,
   });
 }

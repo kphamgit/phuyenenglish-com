@@ -14,8 +14,9 @@ import DictionaryLookup from "../components/DictionaryLookup";
 import TeacherUtils from "../components/TeacherUtils";
 import Shadowing from "../components/Shadowing";
 import PhonicsPanel from "../components/phonics/PhonicsPanel";
+import IpaPanel from "../components/ipa/IpaPanel";
 
-type TeacherTab = "control" | "navbar" | "utils" | "shadowing" | "phonics";
+type TeacherTab = "control" | "navbar" | "utils" | "shadowing" | "phonics" | "ipa";
 
 function HomeTeacher() {
 
@@ -65,6 +66,9 @@ function HomeTeacher() {
                     <button className={tabClass("phonics")} onClick={() => setActiveTab("phonics")}>
                         Phonics
                     </button>
+                    <button className={tabClass("ipa")} onClick={() => setActiveTab("ipa")}>
+                        IPA Training
+                    </button>
                     <div className="ml-auto pb-2">
                         <DictionaryLookup mode="teacher" />
                     </div>
@@ -83,6 +87,8 @@ function HomeTeacher() {
                     <TeacherUtils />
                 ) : activeTab === "phonics" ? (
                     <PhonicsPanel />
+                ) : activeTab === "ipa" ? (
+                    <IpaPanel />
                 ) : null}
                 {/* Kept mounted (only hidden) so a sentence, its reference audio and test recordings
                     survive switching tabs. */}

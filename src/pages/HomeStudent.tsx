@@ -36,6 +36,8 @@ import StudentShadowing from "../components/shadowing/StudentShadowing";
 import type { ShadowingPrompt } from "../components/shadowing/evaluation";
 import StudentPhonics from "../components/phonics/StudentPhonics";
 import type { PhonicsPrompt } from "../components/phonics/phonicsPrompt";
+import StudentIpa from "../components/ipa/StudentIpa";
+import type { IpaPrompt } from "../components/ipa/ipaClient";
 import { ttsTextOf, playPromptTts, stripSsml, shouldSkipTts } from "../components/chat/tts";
 import { renderVietPron } from "../components/vietPron";
 import { playWord } from "../components/shared/wordAudio";
@@ -43,7 +45,7 @@ import { playWord } from "../components/shared/wordAudio";
 type HomeTab = "playground" | "quizzes";
 
 // The teacher's live activities that are shown in Playground.
-type ActivityKind = "image" | "video" | "text" | "recording" | "shadowing" | "phonics";
+type ActivityKind = "image" | "video" | "text" | "recording" | "shadowing" | "phonics" | "ipa";
 const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     image: "an image",
     video: "a video",
@@ -51,6 +53,7 @@ const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     recording: "a recording prompt",
     shadowing: "a shadowing exercise",
     phonics: "phonics sounds to listen to",
+    ipa: "an IPA training prompt",
 };
 type Unseen = { kind: ActivityKind; toast: boolean };
 // What the current activity is called in the Accept toast ("…in place of the image").
@@ -61,6 +64,7 @@ const CURRENT_NAMES: Record<ActivityKind, string> = {
     recording: "the recording prompt",
     shadowing: "your shadowing exercise",
     phonics: "the phonics sounds",
+    ipa: "the IPA training prompt",
 };
 // The content of live activities, by kind: what an arriving message brings.
 interface ActivityContent {
@@ -70,6 +74,7 @@ interface ActivityContent {
     recording?: { prompt: string; raw: string; voice?: string; skipTts: boolean };
     shadowing?: ShadowingPrompt;
     phonics?: PhonicsPrompt;
+    ipa?: IpaPrompt;
 }
 // Activities held back while Playground shows another one, until the student accepts: the newest
 // one's kind (shown in the toast, opened on Accept) and the content of each held kind (all applied
@@ -89,12 +94,13 @@ interface SavedLiveActivities {
     } | null;
     shadowing: ShadowingPrompt | null;
     phonics: PhonicsPrompt | null;
+    ipa: IpaPrompt | null;
     active: ActivityKind | null; // the activity Playground shows
     incoming: Incoming | null;
     unseen: Unseen[];
 }
 const NO_LIVE_ACTIVITIES: SavedLiveActivities = {
-    image: null, video: null, text: null, markedWords: [], sr: null, shadowing: null, phonics: null, active: null, incoming: null, unseen: [],
+    image: null, video: null, text: null, markedWords: [], sr: null, shadowing: null, phonics: null, ipa: null, active: null, incoming: null, unseen: [],
 };
 const liveActivitiesKey = (name: string) => `live_activities:${name}`;
 
@@ -204,6 +210,8 @@ function HomeStudent() {
     const [shadowingPrompt, setShadowingPrompt] = useState<ShadowingPrompt | null>(saved.shadowing);
     // The letters or digraphs the teacher sent from the Phonics tab (StudentPhonics shows them).
     const [phonicsPrompt, setPhonicsPrompt] = useState<PhonicsPrompt | null>(saved.phonics);
+    // The IPA training prompt sent from the teacher's IPA Training tab (StudentIpa shows it).
+    const [ipaPrompt, setIpaPrompt] = useState<IpaPrompt | null>(saved.ipa);
     const [activeKind, setActiveKind] = useState<ActivityKind | null>(saved.active);
     const [incoming, setIncoming] = useState<Incoming | null>(saved.incoming);
     // What Playground is showing (the active activity, if it's still there: image, video, text
@@ -215,7 +223,8 @@ function HomeStudent() {
         (activeKind === "text" && !!liveTextContent) ||
         srActive ||
         (activeKind === "shadowing" && !!shadowingPrompt) ||
-        (activeKind === "phonics" && !!phonicsPrompt);
+        (activeKind === "phonics" && !!phonicsPrompt) ||
+        (activeKind === "ipa" && !!ipaPrompt);
 
     // What the message handler (subscribed once) needs to see of the current view.
     const viewRef = useRef({ homeTab, showingActivity, incoming });
@@ -241,6 +250,7 @@ function HomeStudent() {
         }
         if (c.shadowing) setShadowingPrompt(c.shadowing);
         if (c.phonics) setPhonicsPrompt(c.phonics);
+        if (c.ipa) setIpaPrompt(c.ipa);
     };
 
     // A recording prompt is spoken when it's shown (unless it has a pronunciation help).
@@ -294,11 +304,12 @@ function HomeStudent() {
                 : null,
             shadowing: shadowingPrompt,
             phonics: phonicsPrompt,
+            ipa: ipaPrompt,
             active: activeKind,
             incoming,
             unseen,
         });
-    }, [name, liveImageUrl, liveVideoUrl, liveTextContent, liveTextMarkedWords, srPrompt, srPromptRaw, srVoice, srSkipTts, srMicDisabled, srAnswer, shadowingPrompt, phonicsPrompt, activeKind, incoming, unseen]);
+    }, [name, liveImageUrl, liveVideoUrl, liveTextContent, liveTextMarkedWords, srPrompt, srPromptRaw, srVoice, srSkipTts, srMicDisabled, srAnswer, shadowingPrompt, phonicsPrompt, ipaPrompt, activeKind, incoming, unseen]);
 
     const {eventEmitter, websocketRef} = useWebSocket();
 
@@ -367,6 +378,11 @@ function HomeStudent() {
         else if (data.message_type === "phonics_prompt") {
             // Letters or digraphs to listen to, sent from the teacher's Phonics tab.
             arrive("phonics", { phonics: data.content as PhonicsPrompt });
+            chimeAudioRef.current?.play().catch(() => {});
+        }
+        else if (data.message_type === "ipa_prompt") {
+            // IPA training prompt sent from the teacher's IPA Training tab.
+            arrive("ipa", { ipa: data.content as IpaPrompt });
             chimeAudioRef.current?.play().catch(() => {});
         }
         else if (data.message_type === "live_quiz_terminated") {
@@ -736,6 +752,12 @@ function HomeStudent() {
                             key={phonicsPrompt?.phonics_id ?? "none"}
                             prompt={phonicsPrompt}
                             hidden={activeKind !== "phonics"}
+                        />
+                        {/* Keyed by the IPA exercise, so its clips and state start clean. */}
+                        <StudentIpa
+                            key={ipaPrompt?.ipa_id ?? "none"}
+                            prompt={ipaPrompt}
+                            hidden={activeKind !== "ipa"}
                         />
                     </div>
                     {/* The units and quizzes pages; kept mounted (hidden) on Playground. */}

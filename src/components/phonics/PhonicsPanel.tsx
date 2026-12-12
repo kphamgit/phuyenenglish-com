@@ -18,6 +18,7 @@ import {
   type PhonicsVideosMap,
   type VoicelessRepeatResult,
   type VoicelessSingleResult,
+  type WordDrillResult,
 } from "./phonicsClient";
 import {
   PHONICS_VOICES,
@@ -35,6 +36,7 @@ import {
 const DRILLS: { value: PhonicsDrillType; label: string; help: string }[] = [
   { value: "single", label: "Single sound / word", help: "Say the target once." },
   { value: "repeat", label: "Repeat", help: "Say the target several times, with a short pause between." },
+  { value: "word_drill", label: "Word drill (repeated)", help: "Say a word sequence (e.g. ease, ease, easy) with short pauses — checks final/linking consonants, vowels, and word stress." },
   { value: "voiceless", label: "Voiceless sound", help: "A voiceless sound on its own (p, t, k, f, s, sh, ch, th): air only, no voice." },
   { value: "voiceless_repeat", label: "Voiceless, repeated", help: "The voiceless sound several times, with a short pause between." },
 ];
@@ -52,12 +54,14 @@ const PRESETS: { label: string; target: string; drill: PhonicsDrillType; mode?: 
   { label: "m (letter sound)", target: "m", drill: "single", mode: "letter" },
   { label: "cat (word)", target: "cat", drill: "single", mode: "word" },
   { label: "b × 3", target: "b", drill: "repeat", mode: "letter", count: 3 },
+  { label: "ease, ease, easy", target: "ease, ease, easy", drill: "word_drill", mode: "word" },
+  { label: "please, please, pleasing", target: "please, please, pleasing", drill: "word_drill", mode: "word" },
   { label: "s (voiceless)", target: "s", drill: "voiceless" },
   { label: "sh (voiceless)", target: "sh", drill: "voiceless" },
   { label: "p × 3 (voiceless)", target: "p", drill: "voiceless_repeat", count: 3 },
 ];
 
-const isRepeat = (d: PhonicsDrillType) => d === "repeat" || d === "voiceless_repeat";
+const isRepeat = (d: PhonicsDrillType) => d === "repeat" || d === "word_drill" || d === "voiceless_repeat";
 const isVoiceless = (d: PhonicsDrillType) => d === "voiceless" || d === "voiceless_repeat";
 
 const errorText = (err: unknown, what: string) => {
@@ -250,8 +254,13 @@ export default function PhonicsPanel() {
           audio: take.wav,
           target: t,
           drillType: drill,
-          mode: isVoiceless(drill) ? undefined : mode,
-          expectedCount: isRepeat(drill) ? count : undefined,
+          mode: isVoiceless(drill) || drill === "word_drill" ? undefined : mode,
+          expectedCount:
+            drill === "word_drill"
+              ? (/[,\s;]+/.test(t) ? undefined : count)
+              : isRepeat(drill)
+                ? count
+                : undefined,
         }),
       );
     } catch (err) {
@@ -414,9 +423,21 @@ export default function PhonicsPanel() {
             onChange={(e) => {
               const checked = e.target.checked;
               setSendIncludeVideo(checked);
-              if (checked && !sendVideoUrl.trim() && defaultVideo) {
-                videoManuallyEdited.current = false;
-                setSendVideoUrl(defaultVideo.url);
+              if (checked) {
+                if (!sendVideoUrl.trim() && defaultVideo) {
+                  videoManuallyEdited.current = false;
+                  setSendVideoUrl(defaultVideo.url);
+                }
+                // Refresh videos.json live so edits made while the tab is open apply immediately.
+                fetchPhonicsVideos()
+                  .then((fresh) => {
+                    setVideos(fresh);
+                    const matched = findDefaultPhonicsVideo(sendLetters, sendVoice, fresh);
+                    if (matched && !videoManuallyEdited.current) {
+                      setSendVideoUrl(matched.url);
+                    }
+                  })
+                  .catch(() => {});
               }
             }}
           />
@@ -532,7 +553,7 @@ function ResultView({ result, drill }: { result: PhonicsAttemptResult; drill: Ph
 
       {drill === "single" && <SingleDetails r={result as PhonicsSingleResult} />}
       {drill === "voiceless" && <VoicelessDetails r={result as VoicelessSingleResult} />}
-      {isRepeat(drill) && <RepeatDetails r={result as PhonicsRepeatResult | VoicelessRepeatResult} />}
+      {isRepeat(drill) && <RepeatDetails r={result as PhonicsRepeatResult | WordDrillResult | VoicelessRepeatResult} />}
 
       <details>
         <summary className="cursor-pointer text-xs text-gray-500">Raw reply</summary>
@@ -592,7 +613,7 @@ function VoicelessDetails({ r }: { r: VoicelessSingleResult }) {
   );
 }
 
-function RepeatDetails({ r }: { r: PhonicsRepeatResult | VoicelessRepeatResult }) {
+function RepeatDetails({ r }: { r: PhonicsRepeatResult | WordDrillResult | VoicelessRepeatResult }) {
   return (
     <>
       <div className="text-gray-700">
@@ -608,7 +629,7 @@ function RepeatDetails({ r }: { r: PhonicsRepeatResult | VoicelessRepeatResult }
           <tbody>
             {r.occurrences.map((o) => (
               <tr key={o.index}>
-                <td className={cell}>{o.index + 1}</td>
+                <td className={cell}>{o.index}{o.target ? ` · ${o.target}` : ""}</td>
                 <td className={`${cell} ${o.missing ? "text-gray-400" : scoreClass(o.score)}`}>
                   {o.missing ? "missing" : `${Math.round(o.score)} (${o.grade})`}
                 </td>

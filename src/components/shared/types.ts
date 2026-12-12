@@ -80,6 +80,8 @@ interface BaseWebSocketMessageProps {
   "shadowing_result" |
   "phonics_prompt" |
   "phonics_result" |
+  "ipa_prompt" |
+  "ipa_result" |
   "REDIS_DATA" |
   "terminate_live_quiz";
   content: any;
