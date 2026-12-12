@@ -6,6 +6,7 @@ import type { WebSocketMessageProps } from '../components/shared/types';
 import { useUserConnections } from '../components/context/UserConnectionsContext';
 import { type UserRowProps } from '../components/context/UserConnectionsContext';
 import { FaSpinner } from 'react-icons/fa';
+import { inGroup, useGroupMembers } from '../components/shared/useGroupMembers';
 
 // Animated "working on it" indicator: three dots bouncing in sequence.
 function WorkingDots() {
@@ -78,6 +79,9 @@ interface ScoreBoardProps {
 
     //const [userRows, setUserRows] = useState<UserRowProps[]>([]);
      const {userRows, setUserRows} = useUserConnections();
+    // A student sees only the students in their own group; the teacher's board (the one with
+    // clickable names, in HomeTeacher) shows everyone.
+    const groupMembers = useGroupMembers(!onUserNameClick);
 
     
     //const [quizName, setQuizName] = useState<string>("");
@@ -159,8 +163,10 @@ interface ScoreBoardProps {
         }
         else if (data.message_type === "live_quiz_terminated") {
             //console.log("ScoreBoard: Received live_quiz_terminated message from server.");
-            // Quiz ended: clear every scoreboard field so each row shows only the name.
-            setUserRows((prevRows) => prevRows.map((row) => ({
+            // Quiz ended: clear every scoreboard field so each row shows only the name. When it was
+            // one group's quiz, only that group's rows: the other groups' quizzes go on.
+            const ended = data.target_users ? new Set(data.target_users) : null;
+            setUserRows((prevRows) => prevRows.map((row) => ended && !ended.has(row.name) ? row : ({
                 ...row,
                 live_score: undefined,
                 live_total_score: undefined,
@@ -185,7 +191,7 @@ interface ScoreBoardProps {
        
             <div className="bg-blue-200 p-0 mt-10 mb-2 flex-1 min-h-0 overflow-y-auto">
                 { userRows && userRows.length > 0 &&
-                    [...userRows]
+                    [...inGroup(userRows, groupMembers)]
                     .sort((a, b) => (b.live_total_score ?? -1) - (a.live_total_score ?? -1))
                     .map((user, index) => (
                         user.name !== "teacher" && user.name !== "admin" ) && (

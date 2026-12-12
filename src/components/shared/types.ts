@@ -67,6 +67,7 @@ interface BaseWebSocketMessageProps {
   "student_acknowleged_live_question_number" |
   "live_question_retrieved" | 
   "recording_received" |
+  "force_logout" |
   "student_acknowleged_live_quiz_id" |
   "disconnect_user" |
   "cache_query_response" | 
@@ -120,6 +121,7 @@ export interface LiveTextMessage {
   content: string;        // the text students display
   user_name: string;      // sender (the teacher)
   marked_words: MarkedWord[]; // words the teacher marked "to learn" (may be empty)
+  target_group?: string;  // the group it's for (none given: everybody)
 }
 
 export interface WebSocketMessageProps extends BaseWebSocketMessageProps {
@@ -131,6 +133,9 @@ export interface WebSocketMessageProps extends BaseWebSocketMessageProps {
   audio_url?: string; // for chat voice answers: presigned S3 url of the recorded audio
   marked_words?: MarkedWord[]; // for live_text: words the teacher marked as "to learn" (in context)
   voice?: string; // for SR prompts: the Neural2 voice the teacher chose for TTS playback
+  target_group?: string; // the group key the message is for (none given: everybody)
+  target_users?: string[]; // live_quiz_terminated for one group: the online users in it
+  live_quizzes?: Record<string, { live_quiz_id: string; live_question_number: string }>; // welcome_message to the teacher: each group's live quiz
   id?: string; // for chat: server-assigned message id (to de-duplicate against the chat history)
   timestamp?: string; // for chat: when the ws-server received the message (ISO string)
 }

@@ -1,4 +1,5 @@
 import { useUserConnections } from '../components/context/UserConnectionsContext';
+import { inGroup, useGroupMembers } from '../components/shared/useGroupMembers';
 
 //import type { ChatProps } from '../components/chat/ChatPage';
 //import { setUser } from '../redux/userSlice';
@@ -11,6 +12,9 @@ function MessageController() {
     //const [liveQuizId, setLiveQuizId] = useState<string | null>(null);
 
     const {userRows,} = useUserConnections();
+
+    // Only the online users in the current user's group.
+    const shownRows = inGroup(userRows, useGroupMembers());
    
       
  // Notify the parent component whenever userRows changes
@@ -27,8 +31,8 @@ function MessageController() {
         <>
           
             <div className="flex flex-row justify-start p-2">
-                {userRows && userRows.length > 0 &&
-                    userRows.map((user, index) => (
+                {shownRows.length > 0 &&
+                    shownRows.map((user, index) => (
                         <div className='flex flex-row justify-start items-center px-2 py-1 rounded-md bg-green-100 ' key={index}>
                             <div
                                 className={`text-blue-800 font-bold ${user.is_logged_in === false ? "opacity-50" : "opacity-100"

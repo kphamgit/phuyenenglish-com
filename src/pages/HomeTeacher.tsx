@@ -5,10 +5,9 @@ import { Outlet, useNavigate } from "react-router-dom";
 
 import api from "../api";
 import { type LevelProps } from "../components/Level";
-import TeacherControlPanel from "./TeacherControlPanel";
+import TeacherGroupPanels from "./TeacherGroupPanels";
 //import type { WebSocketMessageProps } from "../components/shared/types";
 import { type TeacherControlRefProps } from "./TeacherControlPanel";
-import { useUserConnections } from "../components/context/UserConnectionsContext";
 import ScoreBoard from "./ScoreBoard";
 import Navbar from "../components/Navbar";
 import DictionaryLookup from "../components/DictionaryLookup";
@@ -20,7 +19,6 @@ type TeacherTab = "control" | "navbar" | "utils" | "shadowing" | "phonics";
 
 function HomeTeacher() {
 
-    const {liveQuizId} = useUserConnections();
     const teacherControlPanelRef = useRef<TeacherControlRefProps>(null);
     const [activeTab, setActiveTab] = useState<TeacherTab>("control");
     const navigate = useNavigate();
@@ -74,7 +72,7 @@ function HomeTeacher() {
 
                 {/* Tab content */}
                 {activeTab === "control" ? (
-                    <div className="mt-[30px] *:mt-0"><TeacherControlPanel ref={teacherControlPanelRef} live_quiz_id={liveQuizId} /></div>
+                    <div className="mt-[30px] *:mt-0"><TeacherGroupPanels ref={teacherControlPanelRef} /></div>
                 ) : activeTab === "navbar" ? (
                     <>
                         <Navbar role="teacher" levels={levels} />

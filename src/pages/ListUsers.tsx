@@ -1,5 +1,6 @@
+import { useState } from "react";
+import api from "../api";
 import type { UserRowProps } from "../components/context/UserConnectionsContext";
-import DisplayRecordings from "./DisplayRecordings";
 
 interface ListUsersProps {
     userRows: UserRowProps[];
@@ -7,6 +8,26 @@ interface ListUsersProps {
 }
 
 function ListUsers({ userRows, onUserNameClick }: ListUsersProps) {
+    // Logout: Django revokes the student's tokens and publishes "force_logout"; the ws-server tells
+    // the student's tabs (which log themselves out) and closes their connections, which takes them
+    // off this list.
+    const [loggingOut, setLoggingOut] = useState<string | null>(null);
+    const [logoutError, setLogoutError] = useState<string | null>(null);
+
+    const logoutUser = async (userName: string) => {
+        if (!window.confirm(`Log ${userName} out?`)) return;
+        setLoggingOut(userName);
+        setLogoutError(null);
+        try {
+            await api.post("/api/force-logout/", { user_name: userName });
+        } catch (err) {
+            const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+            setLogoutError(`Couldn't log ${userName} out: ${message ?? "the server didn't answer."}`);
+        } finally {
+            setLoggingOut(null);
+        }
+    };
+
     return (
         <div className="bg-green-300 p-2 mb-2">
             <div>
@@ -31,10 +52,19 @@ function ListUsers({ userRows, onUserNameClick }: ListUsersProps) {
                                 {user.name}
                             </button>
                         </div>
+                        {user.name !== "teacher" && (
+                            <button
+                                className='ml-3 bg-red-600 text-white hover:bg-red-800 px-2 py-0.5 rounded-md text-sm disabled:opacity-50'
+                                onClick={() => { void logoutUser(user.name) }}
+                                disabled={loggingOut !== null}
+                            >
+                                {loggingOut === user.name ? "Logging out…" : "Logout"}
+                            </button>
+                        )}
                     </div>
                 ))
             }
-            <DisplayRecordings />
+            {logoutError && <p className="m-0 text-sm text-red-800">{logoutError}</p>}
         </div>
     );
 }

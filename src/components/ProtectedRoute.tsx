@@ -1,13 +1,32 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
 import api from "../api";
 import { REFRESH_TOKEN, ACCESS_TOKEN } from "../constants";
 import { useState, useEffect, type JSX } from "react";
 import { useSelector } from "react-redux";
-import { WebSocketProvider } from "./context/WebSocketContext";
+import { WebSocketProvider, useWebSocket } from "./context/WebSocketContext";
+import type { WebSocketMessageProps } from "./shared/types";
 import { UserConnectionsProvider } from "./context/UserConnectionsContext";
 
 // youtube: https://www.youtube.com/watch?v=c-QsfbznSXI&t=5717s
+
+// The teacher's Logout button (control panel): Django has revoked this user's tokens and the
+// ws-server sends "force_logout" to their tabs before closing the connection. Every page under a
+// ProtectedRoute logs out the usual way (/logout clears the tokens and the redux user).
+function ForceLogoutListener({ name }: { name: string | null }) {
+    const { eventEmitter } = useWebSocket();
+    const navigate = useNavigate();
+    useEffect(() => {
+        const handle = (data: WebSocketMessageProps & { target_user_name?: string }) => {
+            if (data.message_type === "force_logout" && name && data.target_user_name === name) {
+                navigate("/logout", { replace: true });
+            }
+        };
+        eventEmitter?.on("message", handle);
+        return () => { eventEmitter?.off("message", handle); };
+    }, [eventEmitter, name, navigate]);
+    return null;
+}
 
 function ProtectedRoute({ children: children }: { children: JSX.Element }) {
     const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
@@ -98,6 +117,7 @@ function ProtectedRoute({ children: children }: { children: JSX.Element }) {
     return (
         isAuthorized ? (
           <WebSocketProvider wsUrl={wsUrl}>
+              <ForceLogoutListener name={name} />
               <UserConnectionsProvider>
             {children}
             </UserConnectionsProvider>

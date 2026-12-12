@@ -31,6 +31,8 @@ function Home() {
     const [isStaff, setIsStaff] = useState(false);
     // student_staff (a profile flag, not Django's is_staff): only shown in the welcome message here
     const [isStudentStaff, setIsStudentStaff] = useState(false);
+    // The user's group (teacher app → Groups): its number, and its name; null = none.
+    const [group, setGroup] = useState<{ number: number; name: string } | null>(null);
     const [roleLoaded, setRoleLoaded] = useState(false);
 
     useEffect(() => {
@@ -38,6 +40,7 @@ function Home() {
             .then((res) => {
                 setIsStaff(!!res.data.is_staff);
                 setIsStudentStaff(!!res.data.student_staff);
+                setGroup(res.data.group_number != null ? { number: res.data.group_number, name: res.data.group ?? '' } : null);
             })
             .catch(() => setIsStaff(false))
             .finally(() => setRoleLoaded(true));
@@ -60,7 +63,7 @@ function Home() {
 
     const {eventEmitter} = useWebSocket();
   
-    const {setUserRows, setLiveQuizId, setLiveQuestionNumber} = useUserConnections();
+    const {setUserRows, setLiveQuizId, setLiveQuestionNumber, setLiveQuizzes} = useUserConnections();
     
     //const wsUrl = `${import.meta.env.VITE_WS_PROTOCOL}://${import.meta.env.VITE_WS_URL}/ws/socket-server/${name}/`;
     //const wsUrl = `${import.meta.env.VITE_WS_PROTOCOL}://${import.meta.env.VITE_WS_URL}/${name}/`;   
@@ -74,6 +77,9 @@ function Home() {
                     // git console.log("MessageController: welcome_message, other connected_users from server:", connectedUsersFromServer);
                     // set user rows using connectedUsersFromServer,
                     setUserRows(connectedUsersFromServer.map((user) => ({ name: user.name })));
+                    // (teacher only) every group's live quiz, for the control panel's tabs
+                    setLiveQuizzes(Object.fromEntries(
+                        Object.entries(data.live_quizzes ?? {}).map(([key, quiz]) => [key, String(quiz.live_quiz_id)])));
                     if (data.live_quiz_id) {
                         //console.log("************ MessageController: welcome_message live_quiz_id:", data.live_quiz_id);
                         setLiveQuizId(data.live_quiz_id);
@@ -89,6 +95,16 @@ function Home() {
                     // remove dropped_user from userRows,
                     setUserRows((prevRows) => prevRows.filter((row) => row.name !== dropped_user));
                     
+                }
+                // A group's live quiz started or ended: keep the teacher's tabs up to date, also
+                // while another tab than the control panel is open.
+                if (data.message_type === "live_quiz_id" && data.target_group) {
+                    const key = data.target_group;
+                    setLiveQuizzes((prev) => ({ ...prev, [key]: String(data.content) }));
+                }
+                if (data.message_type === "live_quiz_terminated" && data.target_group) {
+                    const key = data.target_group;
+                    setLiveQuizzes((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)));
                 }
                 if (data.message_type === "another_user_joined") {
                     setUserRows((prevRows) => {
@@ -196,8 +212,15 @@ function Home() {
                         <Link to="/logout">Log out</Link>
                     </span>
                 </div>
+                {group && (
+                    <div className="text-red-800 mx-10 -mt-6 mb-6">
+                        You are in <span className="font-bold">Group {group.number}</span>
+                        {/* The name too, when it's more than "Group <number>". */}
+                        {group.name && group.name !== `Group ${group.number}` && <span> ({group.name})</span>}
+                    </div>
+                )}
                 <div className="flex flex-row justify-left mb-2 ml-10 items-center bg-cyan-200 px-2">
-                    <span className="text-lg bg-green-200 text-red-800 font-bold">{name}</span>
+                    {/* The online users (MessageController), the current user included: their name is in the welcome line above. */}
                     <MessageController />
 
                 </div>

@@ -4,6 +4,7 @@ import ChatBody from './ChatBody';
 import { useWebSocket } from '../context/WebSocketContext';
 import { useSelector } from 'react-redux';
 import { FaAngleDoubleRight } from 'react-icons/fa';
+import { useUserConnections } from '../context/UserConnectionsContext';
 import type { WebSocketMessageProps } from '../shared/types';
 //import type { WebSocketMessageProps } from '../shared/types';
 //import type { RootState } from '../../redux/store';
@@ -51,6 +52,8 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
 
 
     const {websocketRef, eventEmitter} = useWebSocket();
+    // The group tab open in the teacher's control panel: their chat goes to that group (null for students).
+    const { teacherGroup } = useUserConnections();
     
     //const { name, isLoggedIn } = useSelector((state: { user: { name: string; isLoggedIn: boolean } }) => state.user);
     const { name } = useSelector((state: { user: { name: string; isLoggedIn: boolean } }) => state.user);
@@ -155,6 +158,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
         user_name: name, // You can replace this with the actual user name from your state
         audio_url: audioUrl, // forwarded verbatim by the ws-server's general broadcast
         voice, // SR prompts carry the teacher's chosen Neural2 voice (also forwarded verbatim)
+        target_group: teacherGroup?.key,
       };
       websocketRef.current.send(JSON.stringify(messageToSend));
       if (echoLocally) {
@@ -209,6 +213,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
                 <ChatBody messages={incomingMessages} />
               </div>
 
+              {teacherGroup && <div className="px-2 text-sm text-gray-700">To: <b>{teacherGroup.label}</b></div>}
               {/* Composer: textarea + buttons */}
               <div className="p-2 border-t border-gray-300 bg-gray-100">
                 <textarea

@@ -10,6 +10,7 @@ import {toast, ToastContainer} from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { useUserConnections } from "../components/context/UserConnectionsContext";
 import ListUsers from "./ListUsers";
+import { inGroup } from "../components/shared/useGroupMembers";
 import DictionaryModal from "../components/DictionaryModal";
 
 import { type QuizProps, type MarkedWord, type LiveTextMessage } from "../components/shared/types";
@@ -24,13 +25,17 @@ export interface TeacherControlRefProps {
 interface Props {
     live_quiz_id?: string | null; // Define the type of the liveQuizId prop
     ref: React.Ref<TeacherControlRefProps>;
+    // The group this panel sends to (a tab of TeacherGroupPanels): a group's id or "none".
+    // Without it, everything goes to everybody.
+    groupKey?: string;
+    members?: Set<string> | null; // the usernames in that group, to list only those (null: everyone)
 }
 
 // DEBUG: show each word button's spaCy root form (lemma) under the word, when it differs.
 // Set to false to hide.
 const SHOW_LEMMAS = true;
 
-export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
+export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null }: Props) => {
 //function TeacherControlPanel() {
      
     //const user_name = useSelector((state: { name: string }) => state.name);
@@ -97,7 +102,8 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
           const handleMessage = (data: WebSocketMessageProps) => {
             //console.log("TeacherControl: handleMessage called with data:", data);
 
-            if (data.message_type === "live_quiz_terminated") {
+            // another group's quiz ending isn't this panel's
+            if (data.message_type === "live_quiz_terminated" && (!groupKey || !data.target_group || data.target_group === groupKey)) {
                 //console.log("TeacherControl: Received live_quiz_terminated message from server, data = :", data);
                 setActiveLiveQuizId(null);
                 setShowTerminateLiveQuizButton(false);
@@ -110,7 +116,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
           return () => {
             eventEmitter?.off("message", handleMessage);
           };
-        }, [eventEmitter]); // Only include eventEmitter in the dependency array
+        }, [eventEmitter, groupKey]);
 
     useEffect(() => {
         // this useEffect only applies for video quiz
@@ -143,6 +149,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
                 message_type: "terminate_live_quiz",
                 message: "terminate",
                 user_name: name,    // identify sender, which is teacher
+                target_group: groupKey,
             }));
         },
         send_question_to_user: sendQuestionNumberToUser,
@@ -150,7 +157,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
 
     const sendQuizId = () => {
         console.log("live quiz id: ");
-        api.get(`/api/start_live_quiz/${inputLiveQuizId}`)
+        api.get(`/api/start_live_quiz/${inputLiveQuizId}/`, { params: groupKey ? { group: groupKey } : {} })
         .then(response => {
             // console.log("Response from server after starting live quiz:", response.data);
             setLiveQuiz(response.data.quiz as QuizProps);
@@ -227,6 +234,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
         api.post(`/api/send_live_question_number/${questionNumber}/`, {
             live_quiz_id: activeLiveQuizId,
             target_user_name: targetUserName,
+            target_group: groupKey,
         })      
         .then(response => {
             console.log("Response from server after sending live question number:", response.data);
@@ -253,6 +261,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
         api.post(`/api/send_live_question_number/${questionNumber}/`, {
             live_quiz_id: activeLiveQuizId,
             target_user_name: userName,
+            target_group: groupKey,
         })
         .catch(error => {
             alert("Error sending live question number. " + error.response?.data.error);
@@ -264,6 +273,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
             message_type: "terminate_live_quiz",
             content: inputLiveQuizId,
             user_name: name,    // identify sender, which is teacher
+            target_group: groupKey,
         }));
     }
     
@@ -326,6 +336,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
             websocketRef.current.send(JSON.stringify({
                 message_type: "live_image",
                 content: imageUrl,      // students display this presigned S3 url
+                target_group: groupKey,
                 user_name: name,        // identify sender, which is teacher
             }));
             toast.success("Image sent!", {
@@ -358,6 +369,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
         websocketRef.current.send(JSON.stringify({
             message_type: "live_video",
             content: url,           // students extract the video id from this url
+            target_group: groupKey,
             user_name: name,        // identify sender, which is teacher
         }));
         toast.success("Video sent!", {
@@ -476,6 +488,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
         const payload: LiveTextMessage = {
             message_type: "live_text",
             content: text,          // students display this text
+            target_group: groupKey,
             user_name: name,        // identify sender, which is teacher
             marked_words: marked,   // words the teacher marked as "to learn", resolved in context
         };
@@ -552,6 +565,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
         websocketRef.current.send(JSON.stringify({
             message_type: "video_segment_number",
             content: inputVideoSegmentNumber,  // query key
+            target_group: groupKey,
             user_name: name,    // identify sender, which is teacher
         }));
           toast.success('Okay!', {
@@ -646,7 +660,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
                 </div>
             )
             }
-            <ListUsers userRows={userRows} onUserNameClick={onUserNameClick} />
+            <ListUsers userRows={inGroup(userRows, members)} onUserNameClick={onUserNameClick} />
             {/* Send free-form text to all students; they display it in their non-live view. */}
             <div className="mt-10 bg-gray-200 p-3 rounded-md">
                 <h3 className="text-lg font-bold mb-2">Send Text to Students</h3>
@@ -834,7 +848,8 @@ export const TeacherControlPanel = ({ref, live_quiz_id }: Props) => {
                 />
             )}
 
-            <ToastContainer />
+            {/* With group tabs, TeacherGroupPanels has the one container (each would show every toast). */}
+            {!groupKey && <ToastContainer />}
         </div>
     )
 }

@@ -11,6 +11,9 @@ export type UserRowProps = {
   recording_presigned_url?: string;
 };
 
+// The group key (Django api/live_groups.py) of the users who have no group; a group's is its id.
+export const NO_GROUP = 'none';
+
 type UserConnectionsContextType = {
   userRows: UserRowProps[];
   setUserRows: React.Dispatch<React.SetStateAction<UserRowProps[]>>;
@@ -18,6 +21,11 @@ type UserConnectionsContextType = {
   setLiveQuizId: React.Dispatch<React.SetStateAction<string | null>>; // Add setter for live_quiz_id
   liveQuestionNumber?: number; // Optional state for the user's own live question number
   setLiveQuestionNumber?: React.Dispatch<React.SetStateAction<number | undefined>>; // Optional setter for the user's own live question number
+  // The teacher's control panel, which has a tab per group:
+  liveQuizzes: Record<string, string>; // each group's live quiz now: group key -> quiz id
+  setLiveQuizzes: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  teacherGroup: { key: string; label: string } | null; // the tab that's open: chat goes to that group too
+  setTeacherGroup: React.Dispatch<React.SetStateAction<{ key: string; label: string } | null>>;
 };
 
 // Create the context
@@ -28,10 +36,11 @@ export const UserConnectionsProvider: React.FC<{ children: React.ReactNode }> = 
   const [userRows, setUserRows] = useState<UserRowProps[]>([]);
   const [liveQuizId, setLiveQuizId] = useState<string | null>(null); // Add state for live_quiz_id
   const [liveQuestionNumber, setLiveQuestionNumber] = useState<number | undefined>(undefined); // Add state for the user's own live question number
- 
+  const [liveQuizzes, setLiveQuizzes] = useState<Record<string, string>>({});
+  const [teacherGroup, setTeacherGroup] = useState<{ key: string; label: string } | null>(null);
 
   return (
-    <UserConnectionsContext.Provider value={{ userRows, setUserRows, liveQuizId, setLiveQuizId, liveQuestionNumber, setLiveQuestionNumber }}>
+    <UserConnectionsContext.Provider value={{ liveQuizzes, setLiveQuizzes, teacherGroup, setTeacherGroup, userRows, setUserRows, liveQuizId, setLiveQuizId, liveQuestionNumber, setLiveQuestionNumber }}>
       {children}
     </UserConnectionsContext.Provider>
   );
