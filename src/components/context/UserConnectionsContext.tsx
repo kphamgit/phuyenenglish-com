@@ -21,6 +21,8 @@ type UserConnectionsContextType = {
   setLiveQuizId: React.Dispatch<React.SetStateAction<string | null>>; // Add setter for live_quiz_id
   liveQuestionNumber?: number; // Optional state for the user's own live question number
   setLiveQuestionNumber?: React.Dispatch<React.SetStateAction<number | undefined>>; // Optional setter for the user's own live question number
+  groupsVersion: number; // goes up when someone's group was changed: ask Django for the groups again
+  setGroupsVersion: React.Dispatch<React.SetStateAction<number>>;
   // The teacher's control panel, which has a tab per group:
   liveQuizzes: Record<string, string>; // each group's live quiz now: group key -> quiz id
   setLiveQuizzes: React.Dispatch<React.SetStateAction<Record<string, string>>>;
@@ -36,11 +38,12 @@ export const UserConnectionsProvider: React.FC<{ children: React.ReactNode }> = 
   const [userRows, setUserRows] = useState<UserRowProps[]>([]);
   const [liveQuizId, setLiveQuizId] = useState<string | null>(null); // Add state for live_quiz_id
   const [liveQuestionNumber, setLiveQuestionNumber] = useState<number | undefined>(undefined); // Add state for the user's own live question number
+  const [groupsVersion, setGroupsVersion] = useState(0);
   const [liveQuizzes, setLiveQuizzes] = useState<Record<string, string>>({});
   const [teacherGroup, setTeacherGroup] = useState<{ key: string; label: string } | null>(null);
 
   return (
-    <UserConnectionsContext.Provider value={{ liveQuizzes, setLiveQuizzes, teacherGroup, setTeacherGroup, userRows, setUserRows, liveQuizId, setLiveQuizId, liveQuestionNumber, setLiveQuestionNumber }}>
+    <UserConnectionsContext.Provider value={{ groupsVersion, setGroupsVersion, liveQuizzes, setLiveQuizzes, teacherGroup, setTeacherGroup, userRows, setUserRows, liveQuizId, setLiveQuizId, liveQuestionNumber, setLiveQuestionNumber }}>
       {children}
     </UserConnectionsContext.Provider>
   );

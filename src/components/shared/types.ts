@@ -74,6 +74,7 @@ interface BaseWebSocketMessageProps {
   "live_quiz_terminated" |
   "welcome_message" |
   "another_user_joined" |
+  "group_changed" |
   "chat_history" |
   "shadowing_prompt" |
   "shadowing_result" |

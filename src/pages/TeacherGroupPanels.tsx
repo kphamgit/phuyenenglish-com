@@ -16,7 +16,7 @@ interface User { username: string; group: number | null }
 const keyOf = (user: User | undefined) => (user?.group != null ? String(user.group) : NO_GROUP);
 
 export default function TeacherGroupPanels({ ref }: { ref: React.Ref<TeacherControlRefProps> }) {
-    const { userRows, liveQuizzes, teacherGroup, setTeacherGroup } = useUserConnections();
+    const { userRows, groupsVersion, liveQuizzes, teacherGroup, setTeacherGroup } = useUserConnections();
     const [groups, setGroups] = useState<Group[] | null>(null); // null until loaded
     const [users, setUsers] = useState<User[] | null>(null);
     const [error, setError] = useState(false);
@@ -28,9 +28,9 @@ export default function TeacherGroupPanels({ ref }: { ref: React.Ref<TeacherCont
             .catch((err) => { console.error("Error getting the groups:", err); setError(true); });
     }, []);
 
-    // Asked again when someone comes online or leaves, as their group may have changed.
+    // Asked again when someone comes online or leaves, or someone's group was changed.
     const onlineNames = userRows.map((u) => u.name).join("\n");
-    useEffect(() => { load(); }, [load, onlineNames]);
+    useEffect(() => { load(); }, [load, onlineNames, groupsVersion]);
 
     const tabs = groups === null ? [] : [
         ...groups.map((g) => ({

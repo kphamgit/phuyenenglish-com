@@ -17,6 +17,10 @@ import { useUserConnections } from "../components/context/UserConnectionsContext
 import MessageController from "./MessageController";
 import type { ReceivedConnectedUserDataProps, WebSocketMessageProps } from "../components/shared/types";
 
+// "Group 2", with the name too when it's more than that: "Group 3 (Morning class)".
+const groupLabel = (group: { number: number; name: string }) =>
+    `Group ${group.number}` + (group.name && group.name !== `Group ${group.number}` ? ` (${group.name})` : '');
+
 function Home() {
 
     //const state = useSelector((state: RootState) => state);
@@ -33,6 +37,8 @@ function Home() {
     const [isStudentStaff, setIsStudentStaff] = useState(false);
     // The user's group (teacher app → Groups): its number, and its name; null = none.
     const [group, setGroup] = useState<{ number: number; name: string } | null>(null);
+    // "Your teacher moved you to ...", shown for a few seconds when it happens while logged in.
+    const [groupNotice, setGroupNotice] = useState<string | null>(null);
     const [roleLoaded, setRoleLoaded] = useState(false);
 
     useEffect(() => {
@@ -45,6 +51,12 @@ function Home() {
             .catch(() => setIsStaff(false))
             .finally(() => setRoleLoaded(true));
     }, []);
+
+    useEffect(() => {
+        if (!groupNotice) return;
+        const timer = window.setTimeout(() => setGroupNotice(null), 8000);
+        return () => window.clearTimeout(timer);
+    }, [groupNotice]);
 
     const [isChatOpen, setIsChatOpen] = useState<boolean | null>(false); // start closed on mount
 
@@ -63,7 +75,7 @@ function Home() {
 
     const {eventEmitter} = useWebSocket();
   
-    const {setUserRows, setLiveQuizId, setLiveQuestionNumber, setLiveQuizzes} = useUserConnections();
+    const {setUserRows, setLiveQuizId, setLiveQuestionNumber, setLiveQuizzes, setGroupsVersion} = useUserConnections();
     
     //const wsUrl = `${import.meta.env.VITE_WS_PROTOCOL}://${import.meta.env.VITE_WS_URL}/ws/socket-server/${name}/`;
     //const wsUrl = `${import.meta.env.VITE_WS_PROTOCOL}://${import.meta.env.VITE_WS_URL}/${name}/`;   
@@ -95,6 +107,17 @@ function Home() {
                     // remove dropped_user from userRows,
                     setUserRows((prevRows) => prevRows.filter((row) => row.name !== dropped_user));
                     
+                }
+                // Someone was moved to another group (never during a live quiz: Django refuses it).
+                if (data.message_type === "group_changed") {
+                    setGroupsVersion((version) => version + 1);
+                    const change = data.content as { users: string[]; group_number: number | null; group: string; had_group: boolean };
+                    if (change.users.includes(name)) {
+                        const to = change.group_number === null ? null : { number: change.group_number, name: change.group };
+                        setGroup(to);
+                        setGroupNotice(to === null ? "You are no longer in a group."
+                            : `Your teacher ${change.had_group ? "moved" : "added"} you to ${groupLabel(to)}.`);
+                    }
                 }
                 // A group's live quiz started or ended: keep the teacher's tabs up to date, also
                 // while another tab than the control panel is open.
@@ -202,6 +225,12 @@ function Home() {
 
     return (
             <div className="relative min-h-screen">
+                {groupNotice && !isStaff && (
+                    <div role="status" className="fixed top-4 left-1/2 z-50 -translate-x-1/2 max-w-[calc(100vw-2rem)] flex items-center gap-3 rounded-lg bg-blue-900 px-4 py-3 text-white shadow-lg">
+                        {groupNotice}
+                        <button type="button" aria-label="Dismiss" className="text-blue-200 hover:text-white" onClick={() => setGroupNotice(null)}>×</button>
+                    </div>
+                )}
 
                 <div className="text-red-800 mx-10 my-8">Welcome
                     <span className="font-bold"> {name}</span>

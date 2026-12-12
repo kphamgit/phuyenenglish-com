@@ -4,11 +4,11 @@ import { useUserConnections } from '../context/UserConnectionsContext';
 
 // The usernames in the logged-in user's group (Django /api/me/group_members/; users with no group
 // get the others with no group), so lists of online users show only those. null until known, or if
-// the request fails: show everyone then. Asked again whenever the online list changes, so someone
-// just put in the group shows up. Used by the online bar (MessageController) and the student's
+// the request fails: show everyone then. Asked again whenever the online list changes or
+// someone's group was changed. Used by the online bar (MessageController) and the student's
 // ScoreBoard.
 export function useGroupMembers(enabled = true): Set<string> | null {
-    const { userRows } = useUserConnections();
+    const { userRows, groupsVersion } = useUserConnections();
     const [members, setMembers] = useState<Set<string> | null>(null);
     const onlineNames = userRows.map((u) => u.name).join('\n');
     useEffect(() => {
@@ -18,7 +18,7 @@ export function useGroupMembers(enabled = true): Set<string> | null {
             .then((res) => { if (!cancelled) setMembers(new Set(res.data.usernames ?? [])); })
             .catch(() => { if (!cancelled) setMembers(null); });
         return () => { cancelled = true; };
-    }, [onlineNames, enabled]);
+    }, [onlineNames, groupsVersion, enabled]);
     return enabled ? members : null;
 }
 
