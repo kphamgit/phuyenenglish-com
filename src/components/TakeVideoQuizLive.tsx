@@ -6,7 +6,7 @@ import { useWebSocket } from './context/WebSocketContext';
 import api from '../api';
 import DOMPurify from 'dompurify';
 
-import OpenAIStream from './shared/OpenAIStream';
+import QuestionAudio from './shared/QuestionAudio';
 import QuestionInput from './QuestionInput';
 import { questionTypeName } from './shared/questionTypes';
 import type { ChildRef } from './TakeQuiz';
@@ -363,11 +363,7 @@ useEffect(() => {
                 </div>
               )
               }
-              <div>
-                {(question?.audio_str && question.audio_str.trim().length > 0) &&
-                  <OpenAIStream sentence={question.audio_str} />
-                }
-              </div>
+              <QuestionAudio question={question} />
               <div className='my-5'>
                 {displayQuestion()}
               </div>

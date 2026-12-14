@@ -209,7 +209,7 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
 
 // The reference audio as a single round Play button (no control bar). Each click plays it from
 // the start; while it plays, the button pulses. Also used by the quiz's Shadowing questions.
-export function ReferencePlayButton({ src }: { src: string }) {
+export function ReferencePlayButton({ src, label = "Play the sentence" }: { src: string; label?: string }) {
     const audio = useRef<HTMLAudioElement>(null);
     const [playing, setPlaying] = useState(false);
     const play = () => {
@@ -230,8 +230,8 @@ export function ReferencePlayButton({ src }: { src: string }) {
             />
             <button
                 onClick={play}
-                aria-label="Play the sentence"
-                title="Play the sentence"
+                aria-label={label}
+                title={label}
                 className={`flex h-7 w-7 items-center justify-center rounded-full bg-teal-600 text-white shadow-md hover:bg-teal-700 ${playing ? "animate-pulse" : ""}`}
             >
                 {/* A triangle, nudged right so it looks centred in the circle. */}

@@ -19,7 +19,7 @@ import { type RootState } from '../redux/store';
 // import './VideoPlayer.css';
 
 
-import OpenAIStream from './shared/OpenAIStream';
+import QuestionAudio from './shared/QuestionAudio';
 import ScoreBoard from '../pages/ScoreBoard';
 import chimeSound from '../assets/chime.mp3';
 //import { User } from 'microsoft-cognitiveservices-speech-sdk';
@@ -291,11 +291,7 @@ function TakeQuizLive({ live_quiz_id , live_question_number,  parent_callback}: 
                 </div>
               )
               }
-              <div>
-                {(question?.audio_str && question.audio_str.trim().length > 0) &&
-                  <OpenAIStream sentence={question.audio_str} />
-                }
-              </div>
+              <QuestionAudio question={question} />
               <div className='my-5'>
                 {displayQuestion()}
               </div>

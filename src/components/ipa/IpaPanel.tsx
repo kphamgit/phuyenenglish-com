@@ -22,12 +22,12 @@ const STANDARD_IPA_SYMBOLS = [
 const QUICK_PRESETS = [
   "ee",
   "shɪp, sheep",
-  "neɪshần",
-  "ờbaot",
-  "teechờr",
-  "bai",
+  "nei-shần",
+  "ờ-baot",
+  "tee-tchờr",
+  "baɪ",
   "gôu",
-  "pleez, pleez, ˈpleezɪng",
+  "pleez, pleez, ˈpleez-ɪng",
 ];
 
 const errorText = (err: unknown, what: string) => {
@@ -43,7 +43,7 @@ const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-
 const cell = "border border-gray-200 px-2 py-1 text-left align-top";
 
 export default function IpaPanel() {
-  const [target, setTarget] = useState("neɪshần");
+  const [target, setTarget] = useState("nei-shần");
   const [config, setConfig] = useState<IpaConfigResponse | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
   const [preview, setPreview] = useState<IpaPreviewResponse | null>(null);

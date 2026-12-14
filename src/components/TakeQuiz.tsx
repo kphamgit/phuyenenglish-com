@@ -23,7 +23,7 @@ import DOMPurify from 'dompurify';
 import type { RootState } from '../redux/store';
 import { removeAssignment } from '../redux/pendingAssignmentsSlice';
 //import { AzureAudioPlayer } from './shared/AzureAudioPlayer';
-import OpenAIStream from './shared/OpenAIStream';
+import QuestionAudio from './shared/QuestionAudio';
 import ReviewPromptModal from './ReviewPromptModal';
 import { useCreateNextQuestionAttempt } from '../hooks/useCreateNextQuestionAttempt';
 
@@ -375,11 +375,7 @@ const handleReviewNo = () => {
                 {question.prompt}
               </div>
             )}
-            <div>
-              {(question?.audio_str && question.audio_str.trim().length > 0) &&
-                <OpenAIStream sentence={question.audio_str} />
-              }
-            </div>
+            <QuestionAudio question={question} />
             {displayQuestion()}
             <button className={`bg-green-700 text-white mx-10 mt-7 p-2 rounded-md hover:bg-green-900 transition-colors duration-300 ${showCorrectModal || showIncorrectModal ? 'opacity-0' : 'opacity-100'}`}
               onClick={() => handleSubmit()}

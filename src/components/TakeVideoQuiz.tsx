@@ -13,7 +13,7 @@ import type { ChildRef } from './TakeQuiz';
 import IncorrectModal from './IncorrectModal';
 import CorrectModal from './CorrectModal';
 import QuestionInput from './QuestionInput';
-import OpenAIStream from './shared/OpenAIStream';
+import QuestionAudio from './shared/QuestionAudio';
 import DOMPurify from 'dompurify';
 //import { on } from 'events';
 
@@ -586,9 +586,7 @@ export default function TakeVideoQuiz() {
                      {question.prompt}
                    </div>
                  )}
-                 {(question?.audio_str && question.audio_str.trim().length > 0) && (
-                   <OpenAIStream sentence={question.audio_str} />
-                 )}
+                 <QuestionAudio question={question} />
                  {/* key on the attempt id forces a fresh input when the next question loads */}
                  <QuestionInput key={questionAttemptId ?? 0} question={question} ref={childRef} />
                </div>

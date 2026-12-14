@@ -154,13 +154,12 @@ export interface QuestionProps {
     answer_key: string,
     instructions?: string,
     prompt?: string,
-    audio_str?: string,
     score: number,
     button_cloze_options?: string,
     hint?: string,
     explanation?: string,
     timeout: number,
-    // The question's audio (null if none); a Shadowing question (format 9) is repeated after it.
+    // The question's audio (null if none), played by QuestionAudio; a Shadowing question (format 9) is repeated after it.
     audio?: { id: number, url: string, text: string } | null,
     hide_text?: boolean,   // format 9: hide the sentence until the student's first take
     scoring_options?: Record<string, unknown> | null, // formats 9 and 14: how the recording is scored (server side)

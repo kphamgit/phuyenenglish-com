@@ -22,17 +22,17 @@ export const PHONICS_VOICES: { value: PhonicsVoice; label: string; help: string 
   {
     value: "voiceless",
     label: "Voiceless letters",
-    help: "Air-only sounds (p, t, k, c, ck, ch, f, ph, s, sh, th, h), from phonics/voiceless/.",
+    help: "Air-only sounds (p, t, k, c, ck, ch, f, ph, s, sh, th, h), from phonics/letters/voiceless/.",
   },
   {
     value: "voiced_english",
     label: "English letters & words",
-    help: "Letter sounds from phonics/ and words or custom sounds from phonics/words/, e.g. z, z, is  or  sờ-v.",
+    help: "Letter sounds from phonics/letters/voiced/ and words or custom sounds from phonics/words/, e.g. z, z, is  or  sờ-v.",
   },
   {
     value: "voiced_vietnamese",
     label: "Vietnamese letters",
-    help: "The -viet recordings in phonics/ (e.g. t-viet.wav); letters and digraphs only.",
+    help: "The Vietnamese letter recordings in phonics/letters/viet/ (e.g. t-viet.wav); letters and digraphs only.",
   },
 ];
 
