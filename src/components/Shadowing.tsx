@@ -815,6 +815,14 @@ export default function Shadowing() {
                             className="bg-white border border-gray-400 rounded-md p-2"
                         />
                     </label>
+                    {/* Sentences here; sounds, letters and word lists go to the Phonics tab. */}
+                    <p className="m-0 text-sm text-gray-600 leading-relaxed">
+                        Note: normal sentences work best, e.g. <span className="font-semibold text-red-700">"I think this is a very good idea."</span>,{" "}
+                        <span className="font-semibold text-red-700">"She lives in a big house."</span> or <span className="font-semibold text-red-700">"When it rains, we stay at home."</span>{" "}
+                        A sentence can contain commas. To practise single sounds, letters or lists of words, such as{" "}
+                        <span className="font-semibold text-red-700">"z, z, is"</span>, <span className="font-semibold text-red-700">"ease, easy"</span> or <span className="font-semibold text-red-700">"s-, s-, miss"</span>, use the{" "}
+                        <b>Phonics</b> tab instead.
+                    </p>
                     {SSML_PROVIDERS.includes(provider) && (
                         <div className="flex flex-col gap-1">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1391,9 +1399,9 @@ export default function Shadowing() {
                 </div>
                 <p className="text-xs text-[#5C3A1E]">
                     Reference audio will be sent to S3 directory:{" "}
-                    <code><strong className="text-blue-700">/audios/temp_shadowing_sentences</strong></code> (or{" "}
-                    <code><strong className="text-blue-700">dev/audios/temp_shadowing_sentences</strong></code> if in dev) for students to pick up
-                    (via Redis signal). Files will be auto-deleted after 2 days according to rule set in S3.
+                    <code><strong className="text-blue-700">/audios/shadowing_reference_sentences</strong></code> (or{" "}
+                    <code><strong className="text-blue-700">dev/audios/shadowing_reference_sentences</strong></code> if in dev) for students to pick up
+                    (via Redis signal). Files will be auto-deleted after 30 days according to rule set in S3.
                 </p>
             </fieldset>
 

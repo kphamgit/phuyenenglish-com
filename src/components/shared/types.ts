@@ -16,6 +16,17 @@ export interface QuestionAttemptAssesmentResultsProps {
   error_flag: boolean,
   cloze_question_results?: ClozeAnswerResultsProps[] | undefined,
   shadowing_results?: ShadowingQuestionTake | null, // format 9
+  phonics_results?: PhonicsQuestionTake | null,     // format 15
+}
+
+// A scored take of a Phonics question (format 15): /api/phonics/assess_question/'s "question_take"
+// (with the token), and the submit's phonics_results (with the feedback instead).
+export interface PhonicsQuestionTake {
+  token?: string,
+  points: number,       // 10 when passed, otherwise 0
+  max_points: number,
+  passed: boolean,
+  feedback?: string[],
 }
 
 // A scored take of a Shadowing question (format 9): /api/shadowing/assess_question/'s
@@ -162,7 +173,7 @@ export interface QuestionProps {
     // The question's audio (null if none), played by QuestionAudio; a Shadowing question (format 9) is repeated after it.
     audio?: { id: number, url: string, text: string } | null,
     hide_text?: boolean,   // format 9: hide the sentence until the student's first take
-    scoring_options?: Record<string, unknown> | null, // formats 9 and 14: how the recording is scored (server side)
+    scoring_options?: Record<string, unknown> | null, // formats 9, 14 and 15: how the recording is scored (server side)
   }
 
   export interface QuizAttemptProps {

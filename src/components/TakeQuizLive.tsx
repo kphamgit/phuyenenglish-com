@@ -9,6 +9,7 @@ import DOMPurify from 'dompurify';
 import type { ChildRef } from './TakeQuiz';
 import CorrectModal from './CorrectModal';
 import IncorrectModal from './IncorrectModal';
+import { needsRecording } from './shared/recordedQuestion';
 import QuestionInput from './QuestionInput';
 import { questionTypeName } from './shared/questionTypes';
 
@@ -197,11 +198,7 @@ function TakeQuizLive({ live_quiz_id , live_question_number,  parent_callback}: 
 
       const handleSubmit = () => {
            //console.log("TakeQuizLive: handleSubmit called");
-            // A Shadowing (9) or Speaking (14) question is answered by a checked recording (its answer is the take's token).
-            if ((question?.format === 9 || question?.format === 14) && !childRef.current?.getAnswer()) {
-              alert("Record yourself and click “Check my recording” first.");
-              return;
-            }
+            if (needsRecording(question, childRef.current?.getAnswer())) return;
             setShowQuestion(false); //
             const url = `/api/process_live_question_attempt/`;
             //console.log("POSTing to url =", url);

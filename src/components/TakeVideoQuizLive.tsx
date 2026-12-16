@@ -13,6 +13,7 @@ import type { ChildRef } from './TakeQuiz';
 import type { UserRowProps } from './context/UserConnectionsContext';
 import CorrectModal from './CorrectModal';
 import IncorrectModal from './IncorrectModal';
+import { needsRecording } from './shared/recordedQuestion';
 
 // Extract the 11-char YouTube video id from a URL (watch, youtu.be, embed, shorts).
 // If the string is already just an id, return it as-is.
@@ -276,6 +277,7 @@ useEffect(() => {
 
       const handleSubmit = () => {
         //console.log("TakeQuizLive: handleSubmit called");
+         if (needsRecording(question, childRef.current?.getAnswer())) return;
          setShowQuestion(false); //
          const url = `/api/process_live_question_attempt/`;
          //console.log("POSTing to url =", url);

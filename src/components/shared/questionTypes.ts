@@ -15,6 +15,7 @@ export const QUESTION_TYPE_NAMES: Record<number, string> = {
   12: 'Sentence Scramble',
   13: 'Writing',
   14: 'Speaking',
+  15: 'Phonics',
 };
 
 // "Shadowing", or "" for a format with no name.

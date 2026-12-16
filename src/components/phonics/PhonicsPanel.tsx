@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRecorder } from "../shadowing/useRecorder";
 import PhonicsResults from "./PhonicsResults";
+import PhonicsScoringNote from "./PhonicsScoringNote";
 import { findDefaultPhonicsVideo, loadPhonicsItems, parsePhonicsString, playPhonicsItems } from "./phonicsPlayer";
 import {
   fetchPhonicsHealth,
@@ -22,9 +23,11 @@ import {
 } from "./phonicsClient";
 import {
   PHONICS_VOICES,
+  SEND_MAX_ITEMS,
   VOICELESS_MARKER,
   itemVoices,
   phonicsVoiceLabel,
+  sendLettersProblem,
   sendPhonicsToStudents,
   type PhonicsVoice,
 } from "./phonicsPrompt";
@@ -100,6 +103,8 @@ export default function PhonicsPanel() {
   const videoManuallyEdited = useRef(false);
   const [sending, setSending] = useState(false);
   const [sendMessage, setSendMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // Commas between the items and at most SEND_MAX_ITEMS of them, shown as the teacher types.
+  const sendProblem = sendLettersProblem(sendLetters);
   // "Play string": the teacher hears the input as the students' Play button would play it. Clips are
   // kept (by "voice:letter") for the next plays.
   const stringClips = useRef(new Map<string, string>());
@@ -185,7 +190,7 @@ export default function PhonicsPanel() {
   }, []);
 
   const playString = async () => {
-    if (stringState !== "idle") return;
+    if (stringState !== "idle" || sendProblem) return;
     setSendMessage(null);
     try {
       const items = parsePhonicsString(sendLetters, sendVoice);
@@ -204,7 +209,7 @@ export default function PhonicsPanel() {
   };
 
   const sendToStudents = async () => {
-    if (!sendLetters.trim() || sending) return;
+    if (!sendLetters.trim() || sendProblem || sending) return;
     if (sendIncludeVideo && !sendVideoUrl.trim()) {
       setSendMessage({ ok: false, text: "Enter the video link, or untick “Include video”." });
       return;
@@ -378,7 +383,7 @@ export default function PhonicsPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={sendToStudents}
-          disabled={!sendLetters.trim() || sending}
+          disabled={!sendLetters.trim() || !!sendProblem || sending}
           className={`${button} bg-orange-600 hover:bg-orange-700`}
         >
           {sending ? "Sending…" : "Send To Students"}
@@ -387,7 +392,8 @@ export default function PhonicsPanel() {
           value={sendLetters}
           onChange={(e) => setSendLetters(e.target.value)}
           placeholder="e.g. z, z, is  or  s-, s-, miss"
-          aria-label="Letters, digraphs or words to send"
+          aria-label={`Letters, digraphs or words to send, separated by commas, at most ${SEND_MAX_ITEMS}`}
+          title={`Separate them with commas, at most ${SEND_MAX_ITEMS}`}
           className={`${input} w-56`}
         />
         <select
@@ -402,12 +408,14 @@ export default function PhonicsPanel() {
         </select>
         <button
           onClick={() => void playString()}
-          disabled={!sendLetters.trim() || stringState !== "idle"}
+          disabled={!sendLetters.trim() || !!sendProblem || stringState !== "idle"}
           className={`${button} bg-teal-600 hover:bg-teal-700`}
         >
           {stringState === "loading" ? "Loading…" : stringState === "playing" ? "Playing…" : "▶ Play string"}
         </button>
-        {sendMessage && (
+        {sendProblem ? (
+          <span className="text-sm text-red-700" role="alert">{sendProblem}</span>
+        ) : sendMessage && (
           <span className={`text-sm ${sendMessage.ok ? "text-green-700" : "text-red-700"}`}>{sendMessage.text}</span>
         )}
       </div>
@@ -466,15 +474,24 @@ export default function PhonicsPanel() {
       </div>
       <p className="m-0 text-sm text-gray-600 leading-relaxed">{PHONICS_VOICES.find((v) => v.value === sendVoice)?.help}</p>
       {/* The "-" marker: per-item voicing in one send. */}
+      {/* How many items, and the commas between them. */}
       <p className="m-0 text-sm text-gray-600 leading-relaxed">
-        Note: end an item with <code className="font-semibold text-gray-800">{VOICELESS_MARKER}</code> to make just that
-        one voiceless, e.g. <code className="font-semibold text-gray-800">s-, s-, miss</code> with “English letters &amp;
+        Note: send 1 to {SEND_MAX_ITEMS} letters or words. With more than one, put a comma between them, e.g.{" "}
+        <span className="font-semibold text-red-700">"ease"</span>, <span className="font-semibold text-red-700">"ease, easy"</span> or <span className="font-semibold text-red-700">"z, z, ease"</span>. Strings without
+        commas, i.e. <span className="font-semibold text-red-700">"z z ease"</span> or with more than {SEND_MAX_ITEMS} words/letters, will not be sent.
+        <b>If there's only one item, that item can't be a letter.</b> For example, a string like <b className="text-red-700">"s"</b>,{" "}
+        <b className="text-red-700">"ch"</b> or <b className="text-red-700">"z"</b> will be rejected.
+      </p>
+      <p className="m-0 text-sm text-gray-600 leading-relaxed">
+        End an item with <code className="font-semibold text-gray-800">{VOICELESS_MARKER}</code> to make just that
+        one voiceless, e.g. <code className="font-semibold text-red-700">"s-, s-, miss"</code> with “English letters &amp;
         words” plays a voiceless s twice, then the word miss — each <code className="font-semibold text-gray-800">-</code> item
         is scored as air-only voiceless and the rest as English letters or words in one take. A{" "}
         <code className="font-semibold text-gray-800">-</code> inside an item is part of it:{" "}
         <code className="font-semibold text-gray-800">sờ-v</code> is a custom sound from PhonicsAnalyser's words folder
         (listed in its custom_phonemes.json), played and scored like a word.
       </p>
+      <PhonicsScoringNote />
       </div>
       {phonemes && (
         <div className="text-sm text-gray-800">

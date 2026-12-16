@@ -14,6 +14,7 @@ import type { HomeStudentOutletContext } from '../pages/HomeStudent';
 import { type ProcessQuestionAttemptResultsProps, type QuestionAttemptAssesmentResultsProps, type QuestionProps, type QuizAttemptProps } from './shared/types';
 //import { processQuestion } from './processQuestion';
 import IncorrectModal from './IncorrectModal';
+import { needsRecording } from './shared/recordedQuestion';
 import api from '../api';
 import QuestionInput from './QuestionInput';
 import { questionTypeName } from './shared/questionTypes';
@@ -200,11 +201,7 @@ const handleReviewNo = () => {
   };
 
  const handleSubmit = () => {
-  // A Shadowing (9) or Speaking (14) question is answered by a checked recording (its answer is the take's token).
-  if ((question?.format === 9 || question?.format === 14) && !childRef.current?.getAnswer()) {
-    alert("Record yourself and click “Check my recording” first.");
-    return;
-  }
+  if (needsRecording(question, childRef.current?.getAnswer())) return;
   setAnswerSubmitted(true);
   const url = `/api/question_attempts/${questionAttemptId}/process/`;
   const uanswer = childRef.current?.getAnswer();

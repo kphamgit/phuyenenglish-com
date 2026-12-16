@@ -12,6 +12,7 @@ import { DropDowns } from './questions/DropDowns';
 import SentenceScramble from './questions/SentenceScramble';
 import WritingQuestion from './questions/WritingQuestion';
 import ShadowingQuestion from './questions/ShadowingQuestion';
+import PhonicsQuestion from './questions/PhonicsQuestion';
 
 interface QuestionInputProps {
   question: QuestionProps;
@@ -63,6 +64,8 @@ export default function QuestionInput({ question, ref, submitted }: QuestionInpu
       return <SentenceScramble content={content} ref={ref} />;
     case 13:
       return <WritingQuestion content={content} ref={ref} />;
+    case 15:
+      return <PhonicsQuestion question={question} ref={ref} />;
     default:
       return null;
   }

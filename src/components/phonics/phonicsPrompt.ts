@@ -17,6 +17,22 @@ export type PhonicsVoice = "voiceless" | "voiced_english" | "voiced_vietnamese";
 
 export const VOICELESS_MARKER = "-";
 
+// At most this many items in one send (as Django's _SEND_MAX_ITEMS), separated by commas.
+export const SEND_MAX_ITEMS = 3;
+
+// What's wrong with how the items to send are written, or null. Django checks the same on Send:
+// commas between the items ("z z is" is refused), at most SEND_MAX_ITEMS of them, and no letter alone.
+export function sendLettersProblem(text: string): string | null {
+  const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
+  const crowded = parts.find((p) => p.split(/\s+/).length > 1);
+  if (crowded) return `“${crowded}”: put a comma between the letters and words, e.g. z, z, is`;
+  if (parts.length > SEND_MAX_ITEMS) return `At most ${SEND_MAX_ITEMS} letters and words.`;
+  // One item alone must be a word: a letter or digraph is sent at least twice ("s, s").
+  const only = parts.length === 1 ? parts[0].toLowerCase().replace(/-$/, "") : null;
+  if (only && isLetterOrDigraph(only)) return `“${only}”: a letter can’t be sent alone. Send it twice (${only}, ${only}) or send a word.`;
+  return null;
+}
+
 // Each choice says what it plays and where the audio comes from (PhonicsAnalyser's assets/phonics/).
 export const PHONICS_VOICES: { value: PhonicsVoice; label: string; help: string }[] = [
   {

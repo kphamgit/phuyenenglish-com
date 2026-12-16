@@ -11,6 +11,7 @@ import { type QuestionProps} from './shared/types';
 
 import type { ChildRef } from './TakeQuiz';
 import IncorrectModal from './IncorrectModal';
+import { needsRecording } from './shared/recordedQuestion';
 import CorrectModal from './CorrectModal';
 import QuestionInput from './QuestionInput';
 import QuestionAudio from './shared/QuestionAudio';
@@ -474,6 +475,7 @@ export default function TakeVideoQuiz() {
   };
 
   const handleSubmit = () => {
+    if (needsRecording(question, childRef.current?.getAnswer())) return;
     const url = `/api/question_attempts/${questionAttemptId}/process/`;
     const uanswer = childRef.current?.getAnswer(); 
     const aKey = question?.answer_key;

@@ -84,6 +84,9 @@ function IncorrectModal({ parentCallback, format, answer_key, content, explanati
                 {processQuestionResults.shadowing_results.points} / {processQuestionResults.shadowing_results.max_points} points.
               </p>
             )}
+            {format === 15 && (processQuestionResults?.phonics_results?.feedback ?? []).map((line) => (
+              <p key={line} className="my-1">{line}</p>
+            ))}
             { explanation &&
             <div className="bg-cyan-200 mt-3 p-2">{explanation}</div>
           }
