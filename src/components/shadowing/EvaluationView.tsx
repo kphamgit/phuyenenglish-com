@@ -639,11 +639,15 @@ export function EvaluationView({
   teacher = false,
   student = false,
   hideOverall = false,
+  speechToText,
 }: {
   result: EvaluationResult;
   teacher?: boolean;
   student?: boolean;
   hideOverall?: boolean;
+  // Optional: the recording transcribed separately (/api/speech-to-text/), shown on its own row
+  // right after the Words row (the analyzer's Whisper transcript).
+  speechToText?: React.ReactNode;
 }) {
   const s = r.summary;
   const words = r.stage4_pronunciation?.word_pronunciations ?? [];
@@ -657,6 +661,7 @@ export function EvaluationView({
   const sentenceRows: [string, React.ReactNode, React.ReactNode, boolean | undefined][] = [
     ['Words', s.spoken_text, s.heard_transcript, a?.word_match_vs_target_pct == null ? undefined : a.word_match_vs_target_pct >= 100],
   ];
+  if (speechToText !== undefined) sentenceRows.push(['Speech-to-text', '', speechToText, undefined]);
   // The sounds as ARPAbet / IPA codes: teacher only, for the stress words, one per line: the
   // CMU dictionary's ARPAbet with its stress digits, and what was heard in the recording.
   const stressWordSet = new Set((r.word_stress_check?.enabled ? r.word_stress_check.stress_words : []).map((w) => w.toLowerCase()));

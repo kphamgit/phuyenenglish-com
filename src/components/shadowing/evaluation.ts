@@ -217,7 +217,11 @@ export interface ShadowingResult {
   attempt: number; // 1 for the first try, then counts up
   take_id?: number | null; // the saved take (students_shadowing), to play the recording; missing on older results
   at: string; // ISO time
-  evaluation: EvaluationResult;
+  // null for a "No assessments" exercise (no_assessment): the teacher scores the recording by ear.
+  evaluation: EvaluationResult | null;
+  // The student page's own transcription of the take (OpenAI, /api/speech-to-text/); missing or
+  // null when it failed or on older results.
+  openai_transcription?: string | null;
 }
 
 // The "shadowing_prompt" ws message's content: what the students are asked to repeat.
@@ -230,6 +234,9 @@ export interface ShadowingPrompt {
   // "speaking" (Send For Speaking): no reference to hear (audio_url is null); the student says
   // the sentence on their own. Missing on older messages = "shadowing".
   mode?: "shadowing" | "speaking";
+  // "No assessments" (the teacher scores by ear): no Get Score; Submit sends the recording to the
+  // teacher as it is. Missing on older messages = false.
+  no_assessment?: boolean;
   stress_words?: string[]; // lower case: the words whose melody is checked
   connected_words?: string[]; // lower case: the targeted words, each should link to the next word
   helper_words?: Record<string, string>; // the teacher's Helper Words by targeted word, e.g. {have: "vờ"}

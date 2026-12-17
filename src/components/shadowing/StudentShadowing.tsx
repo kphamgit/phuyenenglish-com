@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../../api";
 import { EvaluationView } from "./EvaluationView";
 import { TargetedSentence } from "./TargetedSentence";
@@ -12,6 +12,8 @@ import { useRecorder } from "./useRecorder";
 // scored by VoiceAnalyzer_Claude with the teacher's options) and shows the result in the exercise's
 // place. Only Submit (in the result) hands the take in (/api/shadowing/submit/): the teacher then
 // gets it, and Retry goes away. The Phonics view (StudentPhonics) works the same way.
+// "No assessments" (prompt.no_assessment, the teacher scores by ear): no Get Score; Submit sends the
+// recording straight to the teacher (/api/shadowing/submit/ without a take token).
 
 // Shown under the sentence when it has links, in place of "Connected words: link them smoothly:" and
 // the list of linked pairs (the arches in the sentence show them).
@@ -28,6 +30,60 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
     const [takeToken, setTakeToken] = useState<string | null>(null);
     const [handIn, setHandIn] = useState<"idle" | "sending" | "sent">("idle");
     const error = recorderError ?? submitError;
+    // The take transcribed by /api/speech-to-text/ as soon as it's recorded (url: the take it's for).
+    // Shown in the result after the analyzer's Whisper transcript, or under the recording when
+    // there's no assessment.
+    const [stt, setStt] = useState<{ url: string; text: string | null; error?: boolean } | null>(null);
+    // The same transcription as a promise (null when it failed), so Submit can wait for it and send
+    // it to the teacher.
+    const sttPromise = useRef<{ url: string; promise: Promise<string | null> } | null>(null);
+
+    useEffect(() => {
+        if (!take) {
+            setStt(null);
+            return;
+        }
+        let cancelled = false; // a newer take (or leaving) drops this answer
+        setStt({ url: take.url, text: null });
+        const form = new FormData();
+        form.append("audio", take.wav, "recording.wav");
+        const promise = api.post<{ transcription?: string }>("/api/speech-to-text/", form)
+            .then((res) => {
+                const text = res.data.transcription ?? "";
+                if (!cancelled) setStt({ url: take.url, text });
+                return text;
+            })
+            .catch((err) => {
+                console.error("StudentShadowing: speech-to-text failed:", err);
+                if (!cancelled) setStt({ url: take.url, text: null, error: true });
+                return null;
+            });
+        sttPromise.current = { url: take.url, promise };
+        return () => {
+            cancelled = true;
+        };
+    }, [take]);
+
+    const sttText =
+        !stt ? undefined : stt.error ? (
+            <span className="text-red-600">Couldn't transcribe the recording.</span>
+        ) : stt.text === null ? (
+            <span className="text-gray-500">Transcribing…</span>
+        ) : stt.text === "" ? (
+            <span className="text-gray-500">(nothing heard)</span>
+        ) : (
+            <>
+                <span className="font-normal text-gray-500">OpenAI:</span> {stt.text}
+            </>
+        );
+
+    // Submit: the OpenAI transcription of this take, for the teacher (waits for it if still
+    // running; left out if it failed).
+    const appendTranscription = async (form: FormData, url: string) => {
+        const pending = sttPromise.current;
+        const text = pending && pending.url === url ? await pending.promise : null;
+        if (text) form.append("openai_transcription", text);
+    };
 
     // A new take replaces the scores of the previous one.
     const record = () => {
@@ -70,6 +126,27 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
             form.append("shadowing_id", prompt.shadowing_id);
             form.append("take_token", takeToken);
             form.append("recorded_file", take.wav, "recording.wav");
+            await appendTranscription(form, take.url);
+            await api.post("/api/shadowing/submit/", form);
+            setHandIn("sent");
+        } catch (err) {
+            console.error("StudentShadowing: submitting failed:", err);
+            const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+            setSubmitError(message ?? "Submitting your recording failed. Please try again.");
+            setHandIn("idle");
+        }
+    };
+
+    // No assessments: Submit hands the recording in unscored (no token needed).
+    const submitUnscored = async () => {
+        if (!prompt || !take || handIn !== "idle") return;
+        setHandIn("sending");
+        setSubmitError(null);
+        try {
+            const form = new FormData();
+            form.append("shadowing_id", prompt.shadowing_id);
+            form.append("recorded_file", take.wav, "recording.wav");
+            await appendTranscription(form, take.url);
             await api.post("/api/shadowing/submit/", form);
             setHandIn("sent");
         } catch (err) {
@@ -99,7 +176,7 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                     <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold text-center">
                         Shadowing: your result
                     </p>
-                    <StudentResult result={result} />
+                    <StudentResult result={result} speechToText={sttText} />
                     {take && (
                         <label className="flex items-center gap-3 text-sm text-gray-700">
                             Your recording
@@ -133,6 +210,9 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
     }
 
     const speaking = prompt.mode === "speaking";
+    const noAssessment = prompt.no_assessment === true;
+    // Once an unscored take is handed in it's final: no recording again.
+    const handedIn = noAssessment && handIn === "sent";
 
     return (
         <div className="flex flex-col items-center my-4">
@@ -163,7 +243,7 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                 <div className="flex flex-wrap items-center justify-center gap-3">
                     <button
                         onClick={record}
-                        disabled={recording || converting || assessing}
+                        disabled={recording || converting || assessing || handIn !== "idle"}
                         className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
                     >
                         {take ? "Record again" : "Record"}
@@ -190,15 +270,31 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                             Your recording
                             <audio key={take.url} src={take.url} controls className="min-w-0 flex-1" />
                         </label>
-                        <button
-                            onClick={() => void getScore()}
-                            disabled={assessing}
-                            className="self-center px-5 py-2 rounded-md bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50"
-                        >
-                            {assessing ? "Scoring… (this can take a few seconds)" : "Get Score"}
-                        </button>
+                        {noAssessment && sttText !== undefined && (
+                            <p className="text-sm text-gray-700">
+                                Speech-to-text: <span className="font-semibold text-gray-900">{sttText}</span>
+                            </p>
+                        )}
+                        {noAssessment ? (
+                            <button
+                                onClick={() => void submitUnscored()}
+                                disabled={handIn !== "idle"}
+                                className="self-center px-5 py-2 rounded-md bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {handIn === "sending" ? "Submitting…" : handIn === "sent" ? "Submitted" : "Submit"}
+                            </button>
+                        ) : (
+                            <button
+                                onClick={() => void getScore()}
+                                disabled={assessing}
+                                className="self-center px-5 py-2 rounded-md bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50"
+                            >
+                                {assessing ? "Scoring… (this can take a few seconds)" : "Get Score"}
+                            </button>
+                        )}
                     </div>
                 )}
+                {handedIn && <p className="text-center text-sm text-green-700">✓ Sent to your teacher.</p>}
 
                 {error && <p className="text-red-600 text-center" role="alert">⚠️ {error}</p>}
 
@@ -245,10 +341,10 @@ export function ReferencePlayButton({ src, label = "Play the sentence" }: { src:
 
 // The student's result: the whole sentence (reference vs. the recording) and the melody of each
 // stress word (EvaluationView's student mode; the stress check is shown to the teacher only).
-function StudentResult({ result: r }: { result: EvaluationResult }) {
+function StudentResult({ result: r, speechToText }: { result: EvaluationResult; speechToText?: React.ReactNode }) {
     return (
         <div className="overflow-x-auto rounded-md border border-teal-300 bg-white p-4 text-sm">
-            <EvaluationView result={r} student />
+            <EvaluationView result={r} student speechToText={speechToText} />
         </div>
     );
 }

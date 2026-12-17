@@ -275,6 +275,9 @@ export default function Shadowing() {
     const [sentId, setSentId] = useState<string | undefined>(undefined);
     // Which Send button is in flight ("shadowing" / "speaking"), null when none.
     const [sending, setSending] = useState<"shadowing" | "speaking" | null>(null);
+    // Send To Students' "No assessments": the teacher scores by ear. The students get no Get Score
+    // button; Submit sends their recording straight to the teacher's results (no evaluation).
+    const [noAssessment, setNoAssessment] = useState(false);
 
     // Teacher's own test take and its scores.
     const recorder = useRecorder();
@@ -666,7 +669,11 @@ export default function Shadowing() {
     };
 
     // With a reference: it's sent too. Without one (connected speech only): just the sentence.
-    const canSend = (referenceReady || (connectedSpeechOnly && text !== "")) && !targetedMissing && !nothingChecked;
+    // No assessments: nothing is scored, so only the sentence is needed (the reference, when ready,
+    // is still sent for the students to hear in Shadowing).
+    const canSend = noAssessment
+        ? text !== ""
+        : (referenceReady || (connectedSpeechOnly && text !== "")) && !targetedMissing && !nothingChecked;
     // mode "speaking" (Send For Speaking): the same exercise, but the students get no Play button
     // (they say the sentence without hearing it); the reference is still used for scoring.
     const sendToStudents = async (mode: "shadowing" | "speaking") => {
@@ -685,6 +692,7 @@ export default function Shadowing() {
             }
             appendOptions(form);
             form.append("mode", mode);
+            if (noAssessment) form.append("no_assessment", "true");
             const res = await api.post("/api/shadowing/send/", form);
             setSentId(res.data.shadowing_id);
         } catch (err) {
@@ -1376,22 +1384,38 @@ export default function Shadowing() {
                     >
                         {sending === "speaking" ? "Sending…" : "Send For Speaking"}
                     </button>
-                    {!referenceReady && !connectedSpeechOnly && (
+                    <label
+                        className="flex items-center gap-2 text-sm"
+                        title="You score the students yourself: they get no Get Score button, and Submit sends their recording to you."
+                    >
+                        <input
+                            type="checkbox"
+                            checked={noAssessment}
+                            onChange={(e) => setNoAssessment(e.target.checked)}
+                        />
+                        No assessments
+                    </label>
+                    {noAssessment && !referenceReady && text !== "" && (
+                        <span className="text-sm text-gray-600">
+                            No reference voice: the students get the sentence only.
+                        </span>
+                    )}
+                    {!noAssessment && !referenceReady && !connectedSpeechOnly && (
                         <span className="text-sm text-gray-600">
                             Choose or generate the reference first (not needed when only Connected Speech is checked).
                         </span>
                     )}
-                    {!referenceReady && connectedSpeechOnly && text !== "" && (
+                    {!noAssessment && !referenceReady && connectedSpeechOnly && text !== "" && (
                         <span className="text-sm text-gray-600">
                             No reference voice: the students get the sentence only (Connected Speech doesn't use it).
                         </span>
                     )}
-                    {targetedMissing && (
+                    {!noAssessment && targetedMissing && (
                         <span className="text-sm text-red-700">
                             Evaluate Connected Speech is on: pick at least one connected word pair, or untick it.
                         </span>
                     )}
-                    {nothingChecked && (
+                    {!noAssessment && nothingChecked && (
                         <span className="text-sm text-red-700">
                             Nothing to check yet: pick connected word pairs (Connected Speech) or stress words (Word Stress).
                         </span>

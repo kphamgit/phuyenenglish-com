@@ -12,6 +12,7 @@ import { RISING_TONE_ENABLED, type ShadowingResult } from "./evaluation";
 
 interface Exercise {
     shadowing_id: string;
+    no_assessment?: boolean; // "No assessments": the recordings come in unscored
     sentence: string;
     voice: string;
     sent_at: string;
@@ -74,12 +75,15 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
     const rows = Object.values(results)
         .filter((r) => r.shadowing_id === exercise?.shadowing_id)
         .sort((a, b) => a.user_name.localeCompare(b.user_name));
+    // "No assessments": nothing is scored, so only the recordings are shown (no score columns).
+    const scored = !exercise?.no_assessment;
     // Linking is only checked (and shown) when strict connected speech is on (targeted words turn it on).
-    const linking = !exercise || exercise.options.strict_connected_speech || exercise.options.targeted_words.trim() !== "";
+    const linking = scored && (!exercise || exercise.options.strict_connected_speech || exercise.options.targeted_words.trim() !== "");
     // Word stress is only checked (and shown) when the exercise has stress words.
-    const wordStress = !exercise || (exercise.options.stress_words ?? "").trim() !== "";
+    const wordStress = scored && (!exercise || (exercise.options.stress_words ?? "").trim() !== "");
+    const intonation = scored && RISING_TONE_ENABLED;
     // Word stress itself isn't scored any more: only its melody gets a column.
-    const columns = 6 + (wordStress ? 1 : 0) + (RISING_TONE_ENABLED ? 1 : 0) + (linking ? 1 : 0);
+    const columns = 5 + (scored ? 1 : 0) + (wordStress ? 1 : 0) + (intonation ? 1 : 0) + (linking ? 1 : 0);
 
     return (
         <div className="flex flex-col gap-2 bg-white rounded-md p-3 border border-gray-300">
@@ -94,6 +98,7 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
                         {exercise.voice && <> · {exercise.voice}</>}
                         {exercise.options.targeted_words && <> · targeted: {exercise.options.targeted_words}</>}
                         {exercise.options.stress_words && <> · stress words: {exercise.options.stress_words}</>}
+                        {!scored && <> · <strong>no assessments</strong> (you score the recordings)</>}
                     </p>
                     {rows.length === 0 ? (
                         <p className="text-sm text-gray-600">No student has submitted yet.</p>
@@ -104,8 +109,8 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
                                     <th className={cell}>Student</th>
                                     <th className={cell}>Recording</th>
                                     {wordStress && <th className={cell}>Melody</th>}
-                                    <th className={cell}>Pronunciation</th>
-                                    {RISING_TONE_ENABLED && <th className={cell}>Intonation</th>}
+                                    {scored && <th className={cell}>Pronunciation</th>}
+                                    {intonation && <th className={cell}>Intonation</th>}
                                     {linking && <th className={cell}>Linking</th>}
                                     <th className={cell}>Heard</th>
                                     <th className={cell}>Attempts</th>
@@ -114,7 +119,8 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
                             </thead>
                             <tbody>
                                 {rows.map((r) => {
-                                    const s = r.evaluation.summary;
+                                    // null for an unscored take ("No assessments"): only the recording.
+                                    const s = r.evaluation?.summary;
                                     const open = openUser === r.user_name;
                                     return (
                                         <Fragment key={r.user_name}>
@@ -137,24 +143,36 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
                                                 </td>
                                                 {wordStress && (
                                                     <td className={`${cell} font-bold`}>
-                                                        {pct(r.evaluation.word_stress_check?.pitch_direction_score_pct)}
+                                                        {pct(r.evaluation?.word_stress_check?.pitch_direction_score_pct)}
                                                     </td>
                                                 )}
-                                                <td className={cell}>{pct(s.pronunciation_score_pct)}</td>
-                                                {RISING_TONE_ENABLED && <td className={cell}>{pct(s.intonation_score_pct)}</td>}
-                                                {linking && <td className={cell}>{s.connected_speech_summary}</td>}
-                                                <td className={`${cell} font-mono`}>{s.heard_transcript}</td>
+                                                {scored && <td className={cell}>{pct(s?.pronunciation_score_pct)}</td>}
+                                                {intonation && <td className={cell}>{pct(s?.intonation_score_pct)}</td>}
+                                                {linking && <td className={cell}>{s?.connected_speech_summary ?? "–"}</td>}
+                                                <td className={cell}>
+                                                    {/* The analyzer's (Whisper) transcript, then the student page's OpenAI one on its own line. */}
+                                                    {scored && <div className="font-mono">{s?.heard_transcript ?? "–"}</div>}
+                                                    {r.openai_transcription ? (
+                                                        <div>
+                                                            <span className="text-gray-500">OpenAI:</span> {r.openai_transcription}
+                                                        </div>
+                                                    ) : (
+                                                        !scored && <span className="text-gray-400">–</span>
+                                                    )}
+                                                </td>
                                                 <td className={cell} title={`Last: ${new Date(r.at).toLocaleTimeString()}`}>{r.attempt}</td>
                                                 <td className={cell}>
-                                                    <button
-                                                        onClick={() => setOpenUser(open ? null : r.user_name)}
-                                                        className="text-blue-700 hover:underline whitespace-nowrap"
-                                                    >
-                                                        {open ? "Hide" : "Details"}
-                                                    </button>
+                                                    {r.evaluation && (
+                                                        <button
+                                                            onClick={() => setOpenUser(open ? null : r.user_name)}
+                                                            className="text-blue-700 hover:underline whitespace-nowrap"
+                                                        >
+                                                            {open ? "Hide" : "Details"}
+                                                        </button>
+                                                    )}
                                                 </td>
                                             </tr>
-                                            {open && (
+                                            {open && r.evaluation && (
                                                 <tr>
                                                     <td colSpan={columns} className="p-2 bg-gray-50">
                                                         <EvaluationView result={r.evaluation} teacher hideOverall />
