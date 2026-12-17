@@ -144,9 +144,7 @@ export interface WebSocketMessageProps extends BaseWebSocketMessageProps {
   quiz_name?: string; //
   live_quiz_id: string; // for quiz host to identify which quiz the message is related to, and for students to identify which quiz to join
   live_question_number: string; // for quiz host to identify which question the message is related to, and for students to identify which question to answer
-  audio_url?: string; // for chat voice answers: presigned S3 url of the recorded audio
   marked_words?: MarkedWord[]; // for live_text: words the teacher marked as "to learn" (in context)
-  voice?: string; // for SR prompts: the Neural2 voice the teacher chose for TTS playback
   target_group?: string; // the group key the message is for (none given: everybody)
   target_users?: string[]; // live_quiz_terminated for one group: the online users in it
   live_quizzes?: Record<string, { live_quiz_id: string; live_question_number: string }>; // welcome_message to the teacher: each group's live quiz

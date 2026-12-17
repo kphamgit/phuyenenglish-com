@@ -39,7 +39,6 @@ const ClozeGrammarCheck = ({ content, processQuestionResults }: Props) => {
       sentence,
       cue: GRAMMAR_CUES,
       language: "vi",
-      provider: "openai",   // 'openai' (ChatGPT) or 'gemini'
     })
       .then((res) => { if (!cancelled) setFix({ sentence, result: res.data }); })
       .catch((err) => {

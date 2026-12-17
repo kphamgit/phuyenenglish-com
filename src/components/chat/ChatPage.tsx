@@ -30,8 +30,6 @@ export interface ChatProps {
     id?: string; // server-assigned (ws-server) — used to skip a live message already in the history
     text?: string;
     user_name: string;
-    audio_url?: string; // presigned S3 url of a recorded voice answer (for the teacher to replay)
-    voice?: string; // SR prompts: the Neural2 voice chosen for TTS playback (so Play isn't random)
   }
 
 // Vietnamese-specific letters (đ ă ơ ư, â ê ô, and every tone-marked vowel). English never uses
@@ -73,9 +71,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
       const handleMessage = (data: WebSocketMessageProps) => {
         if (data.message_type !== "chat_history") return;
         const history: ChatProps[] = (data.content as WebSocketMessageProps[])
-          // SR prompts from others are shown by HomeStudent, not the chat box (same as live chat)
-          .filter((m) => m.user_name === name || !(m.content ?? '').toString().trim().startsWith("SR"))
-          .map((m) => ({ id: m.id, text: m.content, user_name: m.user_name, audio_url: m.audio_url, voice: m.voice }));
+          .map((m) => ({ id: m.id, text: m.content, user_name: m.user_name }));
         setIncomingMessages(history);
       };
       eventEmitter?.on("message", handleMessage);
@@ -146,10 +142,9 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
     }, [eventEmitter]); // Only include eventEmitter in the dependency array
     */
     
-    // Send an arbitrary piece of text as a chat message. `audioUrl` (optional) is the S3 link of a
-    // recorded voice answer, so the teacher can replay it. `echoLocally` controls whether the sender
+    // Send an arbitrary piece of text as a chat message. `echoLocally` controls whether the sender
     // also sees the message in their own chat body.
-    const sendText = (text: string, echoLocally: boolean = true, audioUrl?: string, voice?: string) => {
+    const sendText = (text: string, echoLocally: boolean = true) => {
       if (!text || text.trim().length === 0) return;
       if (!websocketRef.current || websocketRef.current.readyState !== WebSocket.OPEN) {
         alert('ChatPage: WebSocket is not connected');
@@ -159,15 +154,13 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
         message_type: 'chat',
         content: text,
         user_name: name, // You can replace this with the actual user name from your state
-        audio_url: audioUrl, // forwarded verbatim by the ws-server's general broadcast
-        voice, // SR prompts carry the teacher's chosen Neural2 voice (also forwarded verbatim)
         target_group: isStudent ? undefined : chatGroupKey || undefined,
       };
       websocketRef.current.send(JSON.stringify(messageToSend));
       if (echoLocally) {
         setIncomingMessages((prevMessages) => [
           ...prevMessages,
-          { text, user_name: name, audio_url: audioUrl, voice },
+          { text, user_name: name },
         ]);
       }
     };
@@ -194,7 +187,7 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
 
     const sendChatMessage = () => {
       // Students must chat in English; reject typed messages containing Vietnamese characters.
-      // (The teacher is exempt. The recorded voice-answer flow now lives in HomeStudent, not here.)
+      // (The teacher is exempt.)
       if (isStudent && VIETNAMESE_REGEX.test(outgoingMessage)) {
         setLangError("Please chat in English only — Vietnamese isn't allowed here.");
         return; // keep the text so the student can rewrite it

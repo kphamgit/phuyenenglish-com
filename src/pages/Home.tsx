@@ -142,9 +142,6 @@ function Home() {
                     //console.log("MessageController: Received chat message from server:. ");
                     // Ignore our own broadcast echo (the sender already shows its own message).
                     if (data.user_name === name) return;
-                    // SR (speech-recognition) prompts are handled centrally by HomeStudent — shown
-                    // centered with a fixed mic — not in the chat box, so don't open/route them here.
-                    if ((data.content ?? '').toString().trim().startsWith("SR")) return;
                     setIsChatOpen((prevIsChatOpen) => {
                         if (!prevIsChatOpen) {
                             //console.log("Home: Chat box is closed. Opening chat box to display new message.");
@@ -153,7 +150,7 @@ function Home() {
                         return prevIsChatOpen; // Keep the current state
                     });
                     //console.log("Home: Received chat message from server, setting chatMessage state to:", { text: data.content, user_name: data.user_name });
-                    setChatMessage({ id: data.id, text: data.content, user_name: data.user_name, audio_url: data.audio_url, voice: data.voice });
+                    setChatMessage({ id: data.id, text: data.content, user_name: data.user_name });
                 }
             }
             // Subscribe to the "message" event

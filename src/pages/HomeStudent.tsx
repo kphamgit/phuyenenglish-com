@@ -31,26 +31,22 @@ import SingleCardReview, { type ReviewCard } from "../components/SingleCardRevie
 import DefinitionPopup from "../components/DefinitionPopup";
 import DictionaryLookup from "../components/DictionaryLookup";
 // import TranslationBox from "../components/TranslationBox";  // hidden for now (it was in the removed bottom bar)
-import VoiceAnswerRecorder from "../components/chat/VoiceAnswerRecorder";
 import StudentShadowing from "../components/shadowing/StudentShadowing";
 import type { ShadowingPrompt } from "../components/shadowing/evaluation";
 import StudentPhonics from "../components/phonics/StudentPhonics";
 import type { PhonicsPrompt } from "../components/phonics/phonicsPrompt";
 import StudentIpa from "../components/ipa/StudentIpa";
 import type { IpaPrompt } from "../components/ipa/ipaClient";
-import { ttsTextOf, playPromptTts, stripSsml, shouldSkipTts } from "../components/chat/tts";
-import { renderVietPron } from "../components/vietPron";
 import { playWord } from "../components/shared/wordAudio";
 
 type HomeTab = "playground" | "quizzes";
 
 // The teacher's live activities that are shown in Playground.
-type ActivityKind = "image" | "video" | "text" | "recording" | "shadowing" | "phonics" | "ipa";
+type ActivityKind = "image" | "video" | "text" | "shadowing" | "phonics" | "ipa";
 const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     image: "an image",
     video: "a video",
     text: "a message",
-    recording: "a recording prompt",
     shadowing: "a shadowing exercise",
     phonics: "phonics sounds to listen to",
     ipa: "an IPA training prompt",
@@ -61,7 +57,6 @@ const CURRENT_NAMES: Record<ActivityKind, string> = {
     image: "the image",
     video: "the video",
     text: "the message",
-    recording: "the recording prompt",
     shadowing: "your shadowing exercise",
     phonics: "the phonics sounds",
     ipa: "the IPA training prompt",
@@ -71,7 +66,6 @@ interface ActivityContent {
     image?: string;
     video?: string;
     text?: { content: string; marked: MarkedWord[] };
-    recording?: { prompt: string; raw: string; voice?: string; skipTts: boolean };
     shadowing?: ShadowingPrompt;
     phonics?: PhonicsPrompt;
     ipa?: IpaPrompt;
@@ -88,10 +82,6 @@ interface SavedLiveActivities {
     video: string | null;
     text: string | null;
     markedWords: MarkedWord[];
-    sr: {
-        prompt: string; raw: string | null; voice?: string; skipTts: boolean; micDisabled: boolean;
-        answer: { english: string; vietnamese: string | null } | null;
-    } | null;
     shadowing: ShadowingPrompt | null;
     phonics: PhonicsPrompt | null;
     ipa: IpaPrompt | null;
@@ -100,14 +90,23 @@ interface SavedLiveActivities {
     unseen: Unseen[];
 }
 const NO_LIVE_ACTIVITIES: SavedLiveActivities = {
-    image: null, video: null, text: null, markedWords: [], sr: null, shadowing: null, phonics: null, ipa: null, active: null, incoming: null, unseen: [],
+    image: null, video: null, text: null, markedWords: [], shadowing: null, phonics: null, ipa: null, active: null, incoming: null, unseen: [],
 };
 const liveActivitiesKey = (name: string) => `live_activities:${name}`;
 
 function loadLiveActivities(name: string): SavedLiveActivities {
     try {
         const raw = sessionStorage.getItem(liveActivitiesKey(name));
-        return raw ? { ...NO_LIVE_ACTIVITIES, ...(JSON.parse(raw) as Partial<SavedLiveActivities>) } : NO_LIVE_ACTIVITIES;
+        if (!raw) return NO_LIVE_ACTIVITIES;
+        const saved: SavedLiveActivities = { ...NO_LIVE_ACTIVITIES, ...(JSON.parse(raw) as Partial<SavedLiveActivities>) };
+        // Saved before the recording prompt was removed: drop any trace of that activity.
+        const known = (kind: string) => kind in ACTIVITY_NAMES;
+        return {
+            ...saved,
+            active: saved.active && known(saved.active) ? saved.active : null,
+            incoming: saved.incoming && known(saved.incoming.kind) ? saved.incoming : null,
+            unseen: saved.unseen.filter((u) => known(u.kind)),
+        };
     } catch {
         return NO_LIVE_ACTIVITIES;
     }
@@ -157,20 +156,6 @@ function HomeStudent() {
     // Words the teacher marked "to learn" in the pushed text; shown to the student as buttons.
     const [liveTextMarkedWords, setLiveTextMarkedWords] = useState<MarkedWord[]>(saved.markedWords);
 
-    // Recording / speech-recognition (SR), moved out of the chat box. The teacher sends an
-    // "SR ..." chat message; the student answers by voice using the fixed bottom mic, and both
-    // the prompt and the student's own transcript are shown centered here (not in the chat box).
-    const [srPrompt, setSrPrompt] = useState<string | null>(saved.sr?.prompt ?? null);         // SSML-stripped text, for display
-    const [srPromptRaw, setSrPromptRaw] = useState<string | null>(saved.sr?.raw ?? null);   // original (may contain SSML), for TTS
-    const [srAnswer, setSrAnswer] = useState<{ english: string; vietnamese: string | null; audioUrl?: string } | null>(saved.sr?.answer ?? null);
-    const [srMicDisabled, setSrMicDisabled] = useState<boolean>(saved.sr?.micDisabled ?? false);
-    // true when the prompt carries a "/.../" pronunciation help or a "(...)" note,
-    // in which case we do NOT speak it (no auto-play, no Play button).
-    const [srSkipTts, setSrSkipTts] = useState<boolean>(saved.sr?.skipTts ?? false);
-    // The Neural2 voice the teacher chose for this prompt; used for every playback (auto-play
-    // and the Play button) so the student hears the same voice each time.
-    const [srVoice, setSrVoice] = useState<string | undefined>(saved.sr?.voice);
-
     const {liveQuizId, liveQuestionNumber, setLiveQuizId} = useUserConnections();
 
     // While the student is on a take-quiz route, disable the Navbar so they leave via "Terminate Quiz".
@@ -214,14 +199,12 @@ function HomeStudent() {
     const [ipaPrompt, setIpaPrompt] = useState<IpaPrompt | null>(saved.ipa);
     const [activeKind, setActiveKind] = useState<ActivityKind | null>(saved.active);
     const [incoming, setIncoming] = useState<Incoming | null>(saved.incoming);
-    // What Playground is showing (the active activity, if it's still there: image, video, text
-    // and recording prompt can be dismissed).
-    const srActive = activeKind === "recording" && !!srPrompt;
+    // What Playground is showing (the active activity, if it's still there: image, video and
+    // text can be dismissed).
     const showingActivity =
         (activeKind === "image" && !!liveImageUrl) ||
         (activeKind === "video" && !!liveVideoUrl) ||
         (activeKind === "text" && !!liveTextContent) ||
-        srActive ||
         (activeKind === "shadowing" && !!shadowingPrompt) ||
         (activeKind === "phonics" && !!phonicsPrompt) ||
         (activeKind === "ipa" && !!ipaPrompt);
@@ -232,7 +215,7 @@ function HomeStudent() {
         viewRef.current = { homeTab, showingActivity, incoming };
     }, [homeTab, showingActivity, incoming]);
 
-    // Puts activities' content in place (a new recording prompt starts unanswered).
+    // Puts activities' content in place.
     const applyContent = (c: ActivityContent) => {
         if (c.image !== undefined) setLiveImageUrl(c.image);
         if (c.video !== undefined) setLiveVideoUrl(c.video);
@@ -240,22 +223,9 @@ function HomeStudent() {
             setLiveTextContent(c.text.content);
             setLiveTextMarkedWords(c.text.marked);
         }
-        if (c.recording) {
-            setSrPrompt(c.recording.prompt);
-            setSrPromptRaw(c.recording.raw);
-            setSrVoice(c.recording.voice);
-            setSrSkipTts(c.recording.skipTts);
-            setSrAnswer(null);
-            setSrMicDisabled(false);
-        }
         if (c.shadowing) setShadowingPrompt(c.shadowing);
         if (c.phonics) setPhonicsPrompt(c.phonics);
         if (c.ipa) setIpaPrompt(c.ipa);
-    };
-
-    // A recording prompt is spoken when it's shown (unless it has a pronunciation help).
-    const speakPrompt = (r: ActivityContent["recording"]) => {
-        if (r && !r.skipTts) playPromptTts(ttsTextOf(r.raw), r.voice);
     };
 
     // A live activity arrived with its content. While Playground (the open tab) shows an activity,
@@ -275,7 +245,6 @@ function HomeStudent() {
         setIncoming(null);
         setActiveKind(kind);
         noteArrival(kind);
-        if (kind === "recording") speakPrompt(content.recording);
     };
 
     // The student accepted the held activities: their content goes in place, and the newest one
@@ -285,7 +254,6 @@ function HomeStudent() {
         applyContent(incoming.content);
         setActiveKind(incoming.kind);
         setIncoming(null);
-        if (incoming.kind === "recording") speakPrompt(incoming.content.recording);
     };
 
     // Saves the live activities in this browser tab (sessionStorage) whenever they change.
@@ -295,13 +263,6 @@ function HomeStudent() {
             video: liveVideoUrl,
             text: liveTextContent,
             markedWords: liveTextMarkedWords,
-            // The recording's audio is a blob url that doesn't outlive the page: not kept.
-            sr: srPrompt
-                ? {
-                      prompt: srPrompt, raw: srPromptRaw, voice: srVoice, skipTts: srSkipTts, micDisabled: srMicDisabled,
-                      answer: srAnswer ? { english: srAnswer.english, vietnamese: srAnswer.vietnamese } : null,
-                  }
-                : null,
             shadowing: shadowingPrompt,
             phonics: phonicsPrompt,
             ipa: ipaPrompt,
@@ -309,7 +270,7 @@ function HomeStudent() {
             incoming,
             unseen,
         });
-    }, [name, liveImageUrl, liveVideoUrl, liveTextContent, liveTextMarkedWords, srPrompt, srPromptRaw, srVoice, srSkipTts, srMicDisabled, srAnswer, shadowingPrompt, phonicsPrompt, ipaPrompt, activeKind, incoming, unseen]);
+    }, [name, liveImageUrl, liveVideoUrl, liveTextContent, liveTextMarkedWords, shadowingPrompt, phonicsPrompt, ipaPrompt, activeKind, incoming, unseen]);
 
     const {eventEmitter, websocketRef} = useWebSocket();
 
@@ -391,23 +352,6 @@ function HomeStudent() {
              setIsLiveVideoQuiz(false);
              //setLiveQuestionNumber(undefined);
         }
-        else if (data.message_type === "chat") {
-            // SR (speech-recognition) prompt from the teacher: show it centered and enable the
-            // fixed bottom mic. Ignore our own echo and ordinary (non-SR) chat (the chat box
-            // handles that). Auto-play the prompt (Google TTS, random Neural2 voice, 0.75x).
-            const text = (data.content ?? '').toString();
-            if (data.user_name !== name && text.trim().startsWith("SR")) {
-                const withoutSR = text.trim().replace(/^SR\s*/, '');
-                const display = stripSsml(withoutSR);
-                // A "/.../" pronunciation help means this isn't a plain sentence to speak. The mic
-                // is enabled regardless.
-                const skipTts = shouldSkipTts(display);
-                // prompt: SSML tags stripped, for display; raw: kept for TTS (Google TTS reads the
-                // SSML). Spoken when shown: now, or when the student accepts it.
-                arrive("recording", { recording: { prompt: display, raw: withoutSR, voice: data.voice, skipTts } });
-                chimeAudioRef.current?.play().catch(() => {});
-            }
-        }
       }
       // Subscribe to the "message" event
       eventEmitter?.on("message", handleMessage);
@@ -446,29 +390,6 @@ function HomeStudent() {
                 .then((res) => { card = res.data; maybeShow(); })
                 .catch((err) => console.error("Error adding sense card to review:", err));
         }
-    };
-
-    // A recorded SR answer: send it to the teacher over the WebSocket (so it appears in the
-    // teacher's chat box), show the student's own transcript centered under the prompt, and lock
-    // the mic (one attempt per prompt).
-    const handleSrTranscribed = (transcript: string, audioUrl?: string, translation?: string) => {
-        if (!transcript || transcript.trim().length === 0) return;
-        const text = translation && translation.trim()
-            ? `${transcript.trim()} — ${translation.trim()}`
-            : transcript.trim();
-        const ws = websocketRef.current;
-        if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({
-                message_type: 'chat',
-                content: text,
-                user_name: name,
-                audio_url: audioUrl,
-            }));
-        } else {
-            console.error('HomeStudent: WebSocket not connected; cannot send answer.');
-        }
-        setSrAnswer({ english: transcript.trim(), vietnamese: translation?.trim() || null, audioUrl });
-        setSrMicDisabled(true);
     };
 
     // Render the pushed text, turning each marked occurrence (located by its character offset)
@@ -643,13 +564,13 @@ function HomeStudent() {
                             onClose={() => setShowAssignmentModal(false)}
                         />
                     )}
-                    {/* Playground: the teacher's live activities (image, video, text, recording prompt,
-                        Shadowing). They arrive in any tab; while the student is on Quizzes they wait
+                    {/* Playground: the teacher's live activities (image, video, text, Shadowing,
+                        phonics, IPA). They arrive in any tab; while the student is on Quizzes they wait
                         here, and a toast and the tab's badge say so. */}
                     <div role="tabpanel" aria-label="Playground" hidden={homeTab !== "playground"} className="bg-cyan-200 px-10 py-6 min-h-[50vh]">
                         <p className="text-2xl font-bold text-cyan-900">Play Ground</p>
                         {!showingActivity && (
-                            <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, recordings, shadowing, phonics) appears here.</p>
+                            <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, messages, shadowing, phonics, IPA) appears here.</p>
                         )}
                         {activeKind === "image" && liveImageUrl && (
                             <div className="flex flex-col items-center my-4">
@@ -680,61 +601,6 @@ function HomeStudent() {
                                 </div>
                                 <button
                                     onClick={() => { setLiveTextContent(null); setLiveTextMarkedWords([]); }}
-                                    className="mt-2 px-4 py-1 rounded-md bg-gray-600 hover:bg-gray-800 text-white text-sm"
-                                >
-                                    Dismiss
-                                </button>
-                            </div>
-                        )}
-                        {/* Recording / speech-recognition prompt from the teacher, shown centered.
-                            The student answers with the mic in the card (one try per prompt); the
-                            transcript appears below it. */}
-                        {srActive && (
-                            <div className="flex flex-col items-center my-4">
-                                <div className="w-full max-w-2xl bg-purple-50 border-2 border-purple-400 rounded-lg shadow-lg p-6 text-center">
-                                    <p className="text-xs uppercase tracking-wide text-purple-700 font-semibold mb-2">
-                                        Record your answer
-                                    </p>
-                                    <p className="text-2xl font-bold text-purple-800 leading-snug">{renderVietPron(srPrompt)}</p>
-                                    {/* No TTS when the prompt carries a "/.../" pronunciation help. */}
-                                    {!srSkipTts && (
-                                        <button
-                                            onClick={() => playPromptTts(ttsTextOf(srPromptRaw ?? srPrompt), srVoice)}
-                                            className="mt-3 text-sm px-3 py-1 rounded bg-purple-600 hover:bg-purple-700 text-white"
-                                            title="Play this prompt"
-                                        >
-                                            ▶ Play
-                                        </button>
-                                    )}
-                                    {/* The mic: hidden during a live quiz, which takes the screen. */}
-                                    {!liveQuizId && (
-                                        <div className="mt-4 flex items-center justify-center gap-3">
-                                            <span className="text-sm text-gray-600">
-                                                {srMicDisabled ? 'Answer sent' : 'Tap the mic to record'}
-                                            </span>
-                                            <VoiceAnswerRecorder
-                                                onTranscribed={handleSrTranscribed}
-                                                userName={name}
-                                                disabled={srMicDisabled}
-                                                highlight={!srMicDisabled}
-                                            />
-                                        </div>
-                                    )}
-                                    {srAnswer && (
-                                        <div className="mt-4 pt-4 border-t border-purple-200">
-                                            <p className="text-xs uppercase tracking-wide text-gray-500 mb-1">Your answer</p>
-                                            <p className="text-lg text-gray-800">{srAnswer.english}</p>
-                                            {srAnswer.vietnamese && (
-                                                <p className="text-sm" style={{ color: '#5C4033' }}>{srAnswer.vietnamese}</p>
-                                            )}
-                                            {srAnswer.audioUrl && (
-                                                <audio controls src={srAnswer.audioUrl} className="mt-2 w-full h-8" />
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                                <button
-                                    onClick={() => { setSrPrompt(null); setSrPromptRaw(null); setSrAnswer(null); }}
                                     className="mt-2 px-4 py-1 rounded-md bg-gray-600 hover:bg-gray-800 text-white text-sm"
                                 >
                                     Dismiss
