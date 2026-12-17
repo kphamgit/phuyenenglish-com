@@ -9,7 +9,7 @@ import { useRecorder } from '../shadowing/useRecorder';
 // and checks the take. Django (/api/phonics/assess_question/) has PhonicsAnalyser score it, pass or
 // fail, and keeps the points under a one-time token; getAnswer() gives that token, so the quiz's
 // Submit counts the last checked take. Django also keeps every checked take (the recording and the
-// result) in S3 for the teacher to judge later (audios/student_phonic_recordings/). scoring_options (teacher app): target_sound, the sound that
+// result) in S3 for the teacher to judge later (audios/student_phonics_question_recordings/). scoring_options (teacher app): target_sound, the sound that
 // decides, if any; listen_first, whether there's a Play button.
 
 interface ItemResult {
