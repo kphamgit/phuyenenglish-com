@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRecorder } from "../shadowing/useRecorder";
 import IpaResults from "./IpaResults";
+import IpaSaveTest from "./IpaSaveTest";
 import {
   fetchIpaConfig,
   fetchIpaPreview,
@@ -42,6 +43,25 @@ const errorText = (err: unknown, what: string) => {
 const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
 const cell = "border border-gray-200 px-2 py-1 text-left align-top";
 
+interface TargetSoundChoice {
+  ipa: string;
+  hint: string | null;
+  items: string[]; // the items with the sound
+}
+
+// Each sound of the previewed items once, in order of appearance, with the items that have it.
+function targetSoundChoices(items: IpaPreviewResponse["items"]): TargetSoundChoice[] {
+  const byIpa = new Map<string, TargetSoundChoice>();
+  for (const it of items) {
+    for (const ph of it.phonemes) {
+      const choice = byIpa.get(ph) ?? { ipa: ph, hint: it.hints.find((h) => h.ipa === ph)?.hint ?? null, items: [] };
+      if (!choice.items.includes(it.display_text)) choice.items.push(it.display_text);
+      byIpa.set(ph, choice);
+    }
+  }
+  return [...byIpa.values()];
+}
+
 export default function IpaPanel() {
   const [target, setTarget] = useState("nei-shần");
   const [config, setConfig] = useState<IpaConfigResponse | null>(null);
@@ -50,15 +70,78 @@ export default function IpaPanel() {
   const [showIpa, setShowIpa] = useState(true);
   const [includeVideo, setIncludeVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
+  // "Include video" fills in the target's default video from PhonicsAnalyser's
+  // assets/ipa/videos.json (via the IPA preview), like the Phonics tab does from its own
+  // videos.json. A link typed by hand stays unless the new target has a default of its own.
+  const [defaultVideoUrl, setDefaultVideoUrl] = useState<string | null>(null);
+  const videoManuallyEdited = useRef(false);
   const [sending, setSending] = useState(false);
   const [sendMessage, setSendMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [sentId, setSentId] = useState<string | undefined>(undefined);
+
+  // While "Include video" is ticked: look up the target's default video (debounced while typing;
+  // read fresh each time, so edits to videos.json apply without reloading the page).
+  useEffect(() => {
+    const t = target.trim();
+    if (!includeVideo || !t) {
+      setDefaultVideoUrl(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      fetchIpaPreview(t)
+        .then((res) => res.video_url ?? null)
+        .catch(() => null) // a target that can't be read yet (mid-typing): no default
+        .then((url) => {
+          if (cancelled) return;
+          setDefaultVideoUrl(url);
+          if (url) {
+            videoManuallyEdited.current = false;
+            setVideoUrl(url);
+          } else if (!videoManuallyEdited.current) {
+            setVideoUrl("");
+          }
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [target, includeVideo]);
+
+  // "Target sound": typed by the teacher, any sound, vowel or consonant (e.g. /iː/ in "shɪp, sheep").
+  // Only that sound is then judged in the takes, and items without it are practice; "" = every sound
+  // judged. The items' sounds from the IPA preview (read 400 ms after the last keystroke) are offered
+  // as suggestions and used to warn when no item has the typed sound; the server refuses that too.
+  const [targetSound, setTargetSound] = useState("");
+  const [sounds, setSounds] = useState<{ target: string; choices: TargetSoundChoice[] } | null>(null);
+  useEffect(() => {
+    const t = target.trim();
+    if (!t) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      fetchIpaPreview(t)
+        .then((res) => targetSoundChoices(res.items))
+        .catch(() => [] as TargetSoundChoice[]) // can't be read yet (mid-typing): no choices
+        .then((choices) => live && setSounds({ target: t, choices }));
+    }, 400);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [target]);
+  const soundChoices = sounds && sounds.target === target.trim() ? sounds.choices : [];
+  const chosenTarget = targetSound.normalize("NFC").replace(/\//g, "").trim(); // "/z/" → "z"
+  const chosenChoice = soundChoices.find((c) => c.ipa === chosenTarget);
+  const soundsKnown = sounds !== null && sounds.target === target.trim() && soundChoices.length > 0;
 
   const clipCache = useRef(new Map<string, string>());
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [playState, setPlayState] = useState<"idle" | "loading" | "playing">("idle");
   const [busy, setBusy] = useState<"preview" | "score" | null>(null);
   const [result, setResult] = useState<IpaDrillResult | null>(null);
+  // What `result` was scored with (the box and dropdown may change after), for "Save this test".
+  const [scoredWith, setScoredWith] = useState<{ wav: Blob; target: string; targetSound: string | null; at: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const { recording, converting, take, error: recorderError, record, stop, reset } =
@@ -145,11 +228,11 @@ export default function IpaPanel() {
     setSending(true);
     setSendMessage(null);
     try {
-      const sent = await sendIpaToStudents(t, showIpa, includeVideo ? videoUrl : "");
+      const sent = await sendIpaToStudents(t, showIpa, includeVideo ? videoUrl : "", chosenTarget);
       setSentId(sent.ipa_id);
       setSendMessage({
         ok: true,
-        text: `Sent /${sent.items.join(", ")}/${sent.video_id ? " with the video" : ""} to the students.`,
+        text: `Sent /${sent.items.join(", ")}/${sent.target_sound ? `, target sound /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
       });
     } catch (err) {
       setSendMessage({ ok: false, text: errorText(err, "Sending") });
@@ -165,7 +248,8 @@ export default function IpaPanel() {
     setError(null);
     setResult(null);
     try {
-      setResult(await submitIpaAttempt(take.wav, t));
+      setResult(await submitIpaAttempt(take.wav, t, undefined, chosenTarget));
+      setScoredWith({ wav: take.wav, target: t, targetSound: chosenTarget || null, at: Date.now() });
     } catch (err) {
       setError(errorText(err, "Scoring IPA"));
     } finally {
@@ -302,15 +386,74 @@ export default function IpaPanel() {
           Include video
         </label>
         {includeVideo && (
-          <input
-            type="url"
-            value={videoUrl}
-            onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder="https://youtu.be/…"
-            aria-label="Video URL"
-            className={`${inputCls} w-80 text-sm`}
-          />
+          <>
+            <input
+              type="url"
+              value={videoUrl}
+              onChange={(e) => {
+                videoManuallyEdited.current = true;
+                setVideoUrl(e.target.value);
+              }}
+              placeholder="https://youtu.be/…"
+              aria-label="Video URL"
+              className={`${inputCls} w-80 text-sm`}
+            />
+            {defaultVideoUrl && videoUrl.trim() === defaultVideoUrl && (
+              <span className="text-xs text-teal-700">Default for this sound (assets/ipa/videos.json)</span>
+            )}
+          </>
         )}
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
+          <b className="text-red-700">Target sound</b>
+          <input
+            value={targetSound}
+            onChange={(e) => { setTargetSound(e.target.value); setResult(null); }}
+            list="ipa-target-sounds"
+            placeholder="e.g. z (empty = judge every sound)"
+            aria-label="Target sound"
+            className={`${inputCls} w-64 font-mono`}
+          />
+          <datalist id="ipa-target-sounds">
+            {soundChoices.map((c) => (
+              <option key={c.ipa} value={c.ipa}>
+                {c.hint ? `${c.hint} ` : ""}(in {c.items.join(", ")})
+              </option>
+            ))}
+          </datalist>
+          {targetSound && (
+            <button
+              type="button"
+              onClick={() => { setTargetSound(""); setResult(null); }}
+              className="text-xs text-gray-600 underline"
+            >
+              Clear
+            </button>
+          )}
+        </label>
+        {chosenTarget && soundsKnown && !chosenChoice && (
+          <p className="m-0 text-sm text-amber-700">
+            None of the items has /{chosenTarget}/, so scoring and sending will be refused. The items' sounds:{" "}
+            <span className="font-mono">{soundChoices.map((c) => `/${c.ipa}/`).join(" ")}</span>
+          </p>
+        )}
+        <p className="m-0 text-sm text-gray-600 leading-relaxed">
+          {chosenTarget ? (
+            <>
+              Only /{chosenTarget}/{chosenChoice?.hint ? ` (${chosenChoice.hint})` : ""} is judged: each item's score is
+              that sound's score, and the rest of the item isn't judged. Items without /{chosenTarget}/ are practice:
+              scored, but left out of the overall score.
+            </>
+          ) : (
+            <>
+              Type a sound (a vowel or a consonant, as IPA, e.g. <code className="font-semibold text-gray-800">z</code>,{" "}
+              <code className="font-semibold text-gray-800">iː</code>, <code className="font-semibold text-gray-800">tʃ</code>)
+              to judge only that sound; the box suggests the sounds of your items. Empty: every sound of each item is judged.
+            </>
+          )}
+        </p>
       </div>
 
       <p className="m-0 text-sm text-gray-600 leading-relaxed">
@@ -337,8 +480,10 @@ export default function IpaPanel() {
         </div>
       )}
 
-      {/* Teacher test bench */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3">
+      {/* Test it myself: the teacher records the target and scores it. */}
+      <fieldset className="flex flex-col gap-2 rounded-md border border-gray-400 p-3">
+      <legend className="px-1 text-lg font-semibold text-gray-800">Test it myself</legend>
+      <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={() => { setResult(null); void record(); }}
           disabled={recording || converting || busy === "score"}
@@ -403,6 +548,7 @@ export default function IpaPanel() {
                     <td className={`${cell} font-mono text-gray-600`}>/{o.phonemes.join(" ")}/</td>
                     <td className={`${cell} ${o.missing ? "text-gray-400" : scoreClass(o.score)}`}>
                       {o.missing ? "missing" : `${Math.round(o.score)} (${o.grade})`}
+                      {o.counts === false && <span className="text-gray-500"> · practice</span>}
                     </td>
                     <td className={`${cell} font-mono`}>/{o.heard_phonemes.join(" ")}/</td>
                     <td className={cell}>
@@ -424,8 +570,18 @@ export default function IpaPanel() {
               {JSON.stringify(result, null, 2)}
             </pre>
           </details>
+          {scoredWith && (
+            <IpaSaveTest
+              key={scoredWith.at}
+              wav={scoredWith.wav}
+              target={scoredWith.target}
+              targetSound={scoredWith.targetSound}
+              result={result}
+            />
+          )}
         </div>
       )}
+      </fieldset>
 
       <IpaResults ipaId={sentId} />
     </div>

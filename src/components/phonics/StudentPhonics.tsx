@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
 import { useRecorder } from "../shadowing/useRecorder";
-import { type PhonicsAttemptResult, type PhonicsOccurrenceScore, type WordOccurrenceScore } from "./phonicsClient";
+import { type PhonicsAttemptResult, type QuestionDrillResult } from "./phonicsClient";
 import { loadPhonicsItems, phonicsItem, playPhonicsItems } from "./phonicsPlayer";
 import {
   canScore,
+  chantWordOccurrences,
   itemVoices,
   promptVoiceLabel,
   scorePhonicsTake,
@@ -232,26 +233,11 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
 
 const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
 
-// For letter-lead-in chants (e.g. "z, z, is", "s-, s-, miss", "ch, ch, teach"), return only the
-// word occurrence(s) for the student view; the full result (including the leading letters) is still
-// sent to the teacher on Submit. Returns null for all-letter, all-word (including word_drill such
-// as "ease, ease, easy"), or single-sound drills so all words display.
-function chantWordOccurrences(result: PhonicsAttemptResult): Array<PhonicsOccurrenceScore | WordOccurrenceScore> | null {
-  if (!("occurrences" in result) || result.occurrences.length < 2) return null;
-  const occs = result.occurrences;
-  if (!occs.every((o): o is PhonicsOccurrenceScore | WordOccurrenceScore => "mode" in o)) return null;
-  const words = occs.filter((o) => o.mode === "word");
-  const letters = occs.filter((o) => o.mode !== "word");
-  return letters.length > 0 && words.length > 0 ? words : null;
-}
-
-const gradeForScore = (n: number) =>
-  n >= 85 ? "Excellent" : n >= 70 ? "Good" : n >= 50 ? "Needs Practice" : "Try Again";
-
 // The score, the analyser's feedback and, for several sounds, a score per sound (numbered, not
-// named, so the letters stay hidden). For letter + word chants (e.g. "z, z, is"), only the word
-// result is displayed to the student while the full assessment is submitted to the teacher.
+// named, so the letters stay hidden). For letter + word chants (e.g. "z, z, is"), only the word is
+// shown: the overall score is the word's (scorePhonicsTake), and so is what Submit hands in.
 function PhonicsResult({ result, several }: { result: PhonicsAttemptResult; several: boolean }) {
+  if (result.drill_type === "question") return <TargetSoundResult result={result} />;
   const chantWords = chantWordOccurrences(result);
   if (chantWords) {
     if (chantWords.length === 1) {
@@ -272,12 +258,11 @@ function PhonicsResult({ result, several }: { result: PhonicsAttemptResult; seve
         </div>
       );
     }
-    const avg = chantWords.reduce((sum, w) => sum + w.score, 0) / chantWords.length;
     return (
       <div className="flex w-full flex-col items-center gap-2">
         <p className="m-0">
-          <span className={`text-4xl font-bold ${scoreClass(avg)}`}>{Math.round(avg)}</span>
-          <span className="text-gray-600"> / 100 · {gradeForScore(avg)}</span>
+          <span className={`text-4xl font-bold ${scoreClass(result.overall_score)}`}>{Math.round(result.overall_score)}</span>
+          <span className="text-gray-600"> / 100 · {result.grade}</span>
         </p>
         <table className="border-collapse text-sm">
           <tbody>
@@ -322,6 +307,37 @@ function PhonicsResult({ result, several }: { result: PhonicsAttemptResult; seve
             ))}
           </tbody>
         </table>
+      )}
+    </div>
+  );
+}
+
+// A take of an exercise with a target sound: passed when every word with the sound passed. Only
+// those words are listed (numbered, so they stay hidden); the rest is practice.
+function TargetSoundResult({ result }: { result: QuestionDrillResult }) {
+  const words = result.occurrences.filter((o) => o.counts);
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      <p className={`m-0 text-3xl font-bold ${result.passed ? "text-green-700" : "text-red-700"}`}>
+        {result.passed ? "✓ Passed" : "Try again"}
+      </p>
+      {words.length > 1 && (
+        <table className="border-collapse text-sm">
+          <tbody>
+            {words.map((o, i) => (
+              <tr key={o.index}>
+                <td className="border border-gray-300 px-3 py-1 font-semibold">Word {i + 1}</td>
+                <td className={`border border-gray-300 px-3 py-1 ${o.passed ? "text-green-700" : "text-red-700"}`}>
+                  {o.missing ? "not heard" : o.passed ? "passed" : "failed"}
+                </td>
+                <td className="border border-gray-300 px-3 py-1 text-left text-gray-700">{o.feedback.join(" ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {words.length === 1 && words[0].feedback.length > 0 && (
+        <p className="m-0 text-sm text-gray-800">{words[0].feedback.join(" ")}</p>
       )}
     </div>
   );

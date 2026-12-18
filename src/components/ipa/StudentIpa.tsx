@@ -68,7 +68,7 @@ export default function StudentIpa({ prompt, hidden }: { prompt: IpaPrompt | nul
     setScoring(true);
     setSubmitError(null);
     try {
-      setResult(await submitIpaAttempt(take.wav, prompt.target));
+      setResult(await submitIpaAttempt(take.wav, prompt.target, undefined, prompt.target_sound));
     } catch (err) {
       console.error("StudentIpa: scoring failed:", err);
       const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
@@ -154,8 +154,8 @@ export default function StudentIpa({ prompt, hidden }: { prompt: IpaPrompt | nul
                         <td className="border border-gray-300 px-3 py-1 font-semibold">
                           {prompt.show_ipa ? `/${o.target}/` : `Item ${i + 1}`}
                         </td>
-                        <td className={`border border-gray-300 px-3 py-1 ${o.missing ? "text-gray-400" : scoreClass(o.score)}`}>
-                          {o.missing ? "not heard" : `${Math.round(o.score)} · ${o.grade}`}
+                        <td className={`border border-gray-300 px-3 py-1 ${o.missing || o.counts === false ? "text-gray-400" : scoreClass(o.score)}`}>
+                          {o.counts === false ? "practice" : o.missing ? "not heard" : `${Math.round(o.score)} · ${o.grade}`}
                         </td>
                         <td className="border border-gray-300 px-3 py-1 text-left text-gray-700">
                           {o.feedback.join(" ")}

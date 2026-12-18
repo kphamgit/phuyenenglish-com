@@ -1,5 +1,12 @@
 import api from "../../api";
-import { submitPhonicsAttempt, type PhonicsAttemptResult, type PhonicsPronounceMode } from "./phonicsClient";
+import {
+  submitPhonicsAttempt,
+  type PhonicsAttemptResult,
+  type PhonicsDrillType,
+  type PhonicsOccurrenceScore,
+  type PhonicsPronounceMode,
+  type WordOccurrenceScore,
+} from "./phonicsClient";
 
 const PHONICS_DIGRAPHS = new Set(["ch", "sh", "th", "ng", "wh", "ph", "ck", "qu"]);
 const isLetterOrDigraph = (item: string): boolean => /^[a-z]$/.test(item) || PHONICS_DIGRAPHS.has(item);
@@ -63,6 +70,9 @@ export interface PhonicsPrompt {
   voice: PhonicsVoice; // the dropdown's choice
   show_letters?: boolean; // the teacher's "include letters/words": shown under the Play button
   video_id?: string | null; // the teacher's "Include video": a YouTube video ID, shown to the students
+  // The teacher's "Target sound": an IPA consonant of the words ("z"). The takes are then scored as a
+  // Phonics quiz question: only the words with it count, and only it decides (null/missing: none).
+  target_sound?: string | null;
 }
 
 // Each item's voicing.
@@ -95,14 +105,35 @@ export async function sendPhonicsToStudents(
   voice: PhonicsVoice,
   showLetters = false,
   videoUrl = "",
+  targetSound = "",
 ): Promise<PhonicsPrompt> {
   const res = await api.post<PhonicsPrompt>("/api/phonics/send/", {
     letters,
     voice,
     show_letters: showLetters,
     video_url: videoUrl.trim(),
+    target_sound: targetSound,
   });
   return res.data;
+}
+
+// The consonants of the words in `letters` ("z, z, ease" -> /z/), for the Target sound dropdown:
+// Django's /api/phonics/question_sounds/ (as the teacher app's Phonics question form). Empty when
+// there's no word (letters alone can't have a target sound).
+export interface TargetSoundChoice {
+  ipa: string;
+  hint: string | null;
+  items: string[];
+}
+
+export async function fetchTargetSounds(letters: string): Promise<TargetSoundChoice[]> {
+  try {
+    const res = await api.get<{ sounds: (TargetSoundChoice & { vowel?: boolean })[] }>(
+      "/api/phonics/question_sounds/", { params: { content: letters } });
+    return res.data.sounds.filter((s) => !s.vowel);
+  } catch {
+    return [];
+  }
 }
 
 // Scores the student's recording of the sent sounds with PhonicsAnalyser (Django's
@@ -112,12 +143,36 @@ export async function sendPhonicsToStudents(
 //   dropped/devoiced final & linking consonants, vowel quality, and word stress)
 // - letters or letter+word chants (e.g. "z, z, is", "s-, s-, miss") -> repeat (re-attaching
 //   trailing "-" on voiceless items for hybrid scoring).
-export function scorePhonicsTake(prompt: PhonicsPrompt, wav: Blob): Promise<PhonicsAttemptResult> {
+export function phonicsDrillFor(prompt: PhonicsPrompt): PhonicsDrillType {
+  if (prompt.target_sound) return "question";
   const voices = itemVoices(prompt);
   const allVoiceless = voices.every((v) => v === "voiceless");
   const hasVoiceless = voices.some((v) => v === "voiceless");
   const several = prompt.letters.length > 1;
   const allWords = several && !hasVoiceless && prompt.letters.every((l) => !isLetterOrDigraph(l));
+  return allVoiceless
+    ? (several ? "voiceless_repeat" : "voiceless")
+    : allWords
+      ? "word_drill"
+      : several
+        ? "repeat"
+        : "single";
+}
+
+export function scorePhonicsTake(prompt: PhonicsPrompt, wav: Blob): Promise<PhonicsAttemptResult> {
+  const voices = itemVoices(prompt);
+  // With a target sound: scored as a Phonics quiz question ("s-" marks a voiceless item).
+  if (prompt.target_sound) {
+    return submitPhonicsAttempt({
+      audio: wav,
+      target: prompt.letters.map((l, i) => (voices[i] === "voiceless" ? `${l}${VOICELESS_MARKER}` : l)).join(", "),
+      drillType: "question",
+      targetSound: prompt.target_sound,
+    });
+  }
+  const allVoiceless = voices.every((v) => v === "voiceless");
+  const hasVoiceless = voices.some((v) => v === "voiceless");
+  const several = prompt.letters.length > 1;
   const target =
     !allVoiceless && hasVoiceless
       ? prompt.letters.map((l, i) => (voices[i] === "voiceless" ? `${l}${VOICELESS_MARKER}` : l)).join(", ")
@@ -125,15 +180,36 @@ export function scorePhonicsTake(prompt: PhonicsPrompt, wav: Blob): Promise<Phon
   return submitPhonicsAttempt({
     audio: wav,
     target,
-    drillType: allVoiceless
-      ? (several ? "voiceless_repeat" : "voiceless")
-      : allWords
-        ? "word_drill"
-        : several
-          ? "repeat"
-          : "single",
+    drillType: phonicsDrillFor(prompt),
     mode: !allVoiceless && !several ? "auto" : undefined,
-  });
+  }).then(wordOnlyScore);
+}
+
+// For letter-lead-in chants (e.g. "z, z, is", "s-, s-, miss", "ch, ch, teach"): the word
+// occurrence(s). Null for all-letter, all-word (word_drill such as "ease, ease, easy") or
+// single-sound takes.
+export function chantWordOccurrences(result: PhonicsAttemptResult): Array<PhonicsOccurrenceScore | WordOccurrenceScore> | null {
+  if (!("occurrences" in result) || result.occurrences.length < 2) return null;
+  const occs = result.occurrences;
+  if (!occs.every((o): o is PhonicsOccurrenceScore | WordOccurrenceScore => "mode" in o)) return null;
+  const words = occs.filter((o) => o.mode === "word");
+  const letters = occs.filter((o) => o.mode !== "word");
+  return letters.length > 0 && words.length > 0 ? words : null;
+}
+
+// PhonicsAnalyser's grades (scorer.score_to_grade).
+export const gradeForScore = (n: number) =>
+  n >= 85 ? "Excellent" : n >= 70 ? "Good" : n >= 50 ? "Needs Practice" : "Try Again";
+
+// In a letter-lead-in chant the letters only lead in: the overall score and grade are the word's
+// (the mean of the words' scores, a missing word counting 0). The letters' own scores stay in
+// `occurrences`. The student sees this score, and it is what Submit hands in to the teacher.
+function wordOnlyScore(result: PhonicsAttemptResult): PhonicsAttemptResult {
+  const words = chantWordOccurrences(result);
+  if (!words) return result;
+  const mean = words.reduce((sum, w) => sum + (w.missing ? 0 : w.score), 0) / words.length;
+  const overall = Math.round(mean * 10) / 10;
+  return { ...result, overall_score: overall, grade: gradeForScore(overall) };
 }
 
 // A student's handed-in take, as Django keeps it (latest per student) and sends it to the teacher
@@ -148,7 +224,9 @@ export interface PhonicsTake {
     overall_score: number;
     grade: string;
     feedback: string[];
-    sounds: { target: string; score: number | null; grade: string; missing: boolean }[];
+    // counts/passed: a take with a target sound (counts false: practice). target_sound: its sound.
+    sounds: { target: string; score: number | null; grade: string; missing: boolean; counts?: boolean; passed?: boolean }[];
+    target_sound?: string;
   } | null;
 }
 

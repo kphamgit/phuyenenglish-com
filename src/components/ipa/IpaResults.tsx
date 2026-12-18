@@ -57,7 +57,7 @@ export default function IpaResults({ ipaId }: { ipaId?: string }) {
       ) : (
         <>
           <p className="m-0 text-sm text-gray-700">
-            /{exercise.items.join(", ")}/ · sent {new Date(exercise.sent_at).toLocaleTimeString()}
+            /{exercise.items.join(", ")}/{exercise.target_sound && <> · target sound /{exercise.target_sound}/</>} · sent {new Date(exercise.sent_at).toLocaleTimeString()}
           </p>
           {rows.length === 0 ? (
             <p className="m-0 text-sm text-gray-600">No student has submitted yet.</p>
@@ -104,9 +104,10 @@ export default function IpaResults({ ipaId }: { ipaId?: string }) {
                             ? t.score.sounds.map((s, i) => (
                                 <span
                                   key={i}
-                                  className={`mr-2 ${s.missing || s.score == null ? "text-gray-400" : scoreClass(s.score)}`}
+                                  className={`mr-2 ${s.counts === false || s.missing || s.score == null ? "text-gray-400" : scoreClass(s.score)}`}
                                 >
-                                  {s.target || i + 1}: {s.missing || s.score == null ? "not heard" : Math.round(s.score)}
+                                  {s.target || i + 1}:{" "}
+                                  {s.counts === false ? "practice" : s.missing || s.score == null ? "not heard" : Math.round(s.score)}
                                 </span>
                               ))
                             : "–"}

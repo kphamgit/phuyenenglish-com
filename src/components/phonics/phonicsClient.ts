@@ -1,6 +1,8 @@
 import api from "../../api";
 
-export type PhonicsDrillType = "single" | "repeat" | "word_drill" | "voiceless" | "voiceless_repeat";
+// "question": a sent exercise with a target sound, scored as a Phonics quiz question (Django's
+// question_as_drill: pass/fail per word, only the target sound decides).
+export type PhonicsDrillType = "single" | "repeat" | "word_drill" | "voiceless" | "voiceless_repeat" | "question";
 export type PhonicsSingleMode = "auto" | "letter" | "word" | "letter_name";
 export type PhonicsPronounceMode = PhonicsSingleMode | "voiceless" | "viet";
 
@@ -254,12 +256,49 @@ export interface WordDrillResult {
   guard_against?: string[];
 }
 
+// One item of a question result. `counts` false: practice (a letter, or a word without the target
+// sound), not judged.
+export interface QuestionOccurrence {
+  index: number;
+  target: string;
+  score: number;
+  grade: "Practice" | "Missing" | "Passed" | "Failed";
+  missing: boolean;
+  counts: boolean;
+  passed: boolean;
+  heard_phonemes: string[];
+  start_ms: number;
+  end_ms: number;
+  feedback: string[];
+}
+
+// PhonicsAnalyser's question result with the drills' fields added by Django: overall_score is the
+// share of the counted words that passed, grade "Passed" or "Try Again".
+export interface QuestionDrillResult {
+  drill_type: "question";
+  target: string;
+  target_sound: string;
+  passed: boolean;
+  counted: number;
+  passed_count: number;
+  expected_count: number;
+  detected_count: number;
+  overall_score: number;
+  grade: string;
+  occurrences: QuestionOccurrence[];
+  feedback: string[];
+  warnings?: string[];
+  audio_duration_ms: number;
+  model_id: string;
+}
+
 export type PhonicsAttemptResult =
   | PhonicsSingleResult
   | PhonicsRepeatResult
   | WordDrillResult
   | VoicelessSingleResult
-  | VoicelessRepeatResult;
+  | VoicelessRepeatResult
+  | QuestionDrillResult;
 
 export interface PhonicsPhonemesResponse {
   target: string;
@@ -295,6 +334,7 @@ export interface SubmitPhonicsAttemptParams {
   mode?: PhonicsSingleMode;
   expectedCount?: number;
   guardAgainst?: string;
+  targetSound?: string; // drillType "question" only
   filename?: string;
 }
 
@@ -316,6 +356,9 @@ export async function submitPhonicsAttempt<T extends PhonicsAttemptResult = Phon
   }
   if (params.guardAgainst && params.guardAgainst.trim()) {
     form.append("guard_against", params.guardAgainst.trim());
+  }
+  if (params.targetSound) {
+    form.append("target_sound", params.targetSound);
   }
 
   const res = await api.post<T>("/api/phonics/attempt/", form, {

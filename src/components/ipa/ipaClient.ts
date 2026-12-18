@@ -26,6 +26,9 @@ export interface IpaPreviewItem {
 export interface IpaPreviewResponse {
   target: string;
   items: IpaPreviewItem[];
+  // The default coaching video from PhonicsAnalyser's assets/ipa/videos.json: the one URL shared
+  // by the items that have one; null when none (missing from older servers).
+  video_url?: string | null;
 }
 
 export interface IpaOccurrenceScore {
@@ -45,6 +48,7 @@ export interface IpaOccurrenceScore {
   stress_diagnostics: WordStressDiagnostics | null;
   feedback: string[];
   missing?: boolean;
+  counts?: boolean; // with a target sound: false for an item without it (practice, not counted)
   result: PhonicsSingleResult | null;
 }
 
@@ -64,6 +68,8 @@ export interface IpaDrillResult {
   warnings: string[];
   audio_duration_ms: number;
   model_id: string;
+  // The sound judged (the exercise's target sound): each counted item's score is that sound's.
+  target_sound?: string | null;
 }
 
 export interface IpaPrompt {
@@ -73,6 +79,9 @@ export interface IpaPrompt {
   canonical_items: string[];
   show_ipa: boolean;
   video_id?: string | null;
+  // The teacher's "Target sound" (a vowel or a consonant of the items, e.g. "iː"): only that sound
+  // is judged, and items without it are practice. Null/missing: every sound judged.
+  target_sound?: string | null;
 }
 
 export interface IpaExercise extends IpaPrompt {
@@ -89,7 +98,8 @@ export interface IpaTake {
     overall_score: number;
     grade: string;
     feedback: string[];
-    sounds: { target: string; score: number | null; grade: string; missing: boolean }[];
+    sounds: { target: string; score: number | null; grade: string; missing: boolean; counts?: boolean }[];
+    target_sound?: string;
   } | null;
 }
 
@@ -122,10 +132,12 @@ export async function submitIpaAttempt(
   audio: Blob,
   target: string,
   expectedCount?: number,
+  targetSound?: string | null,
 ): Promise<IpaDrillResult> {
   const form = new FormData();
   form.append("audio", audio, "recording.wav");
   form.append("target", target);
+  if (targetSound) form.append("target_sound", targetSound);
   if (typeof expectedCount === "number") {
     form.append("expected_count", String(expectedCount));
   }
@@ -139,11 +151,13 @@ export async function sendIpaToStudents(
   target: string,
   showIpa = true,
   videoUrl = "",
+  targetSound = "",
 ): Promise<IpaPrompt> {
   const res = await api.post<IpaPrompt>("/api/ipa/send/", {
     target: target.trim(),
     show_ipa: showIpa,
     video_url: videoUrl.trim(),
+    target_sound: targetSound,
   });
   return res.data;
 }
@@ -214,4 +228,36 @@ export async function playIpaItems(
     const url = cache.get(it.trim());
     if (url) await playUrl(url);
   }
+}
+
+// Teacher only: keeps a "Test it myself" take for regression tests (Django's /api/ipa/save_test/,
+// run with `manage.py ipa_regression`): the recording and what the app said, as scored, plus how
+// the teacher said each item (`expected`, index -> right or wrong on purpose) and a note.
+/** Where a saved IPA test went (S3 bucket and keys), shown to the teacher after saving. */
+export type SavedIpaTest = {
+  key: string;
+  saved_at: string;
+  bucket: string;
+  recording: string; // the WAV's S3 key
+  record: string; // the JSON's S3 key: target, target sound, the app's result, your verdicts, note
+  expected_count: number;
+};
+
+export async function saveIpaTest(params: {
+  wav: Blob;
+  target: string;
+  targetSound: string | null;
+  result: IpaDrillResult;
+  expected: { index: number; said_correctly: boolean }[];
+  note: string;
+}): Promise<SavedIpaTest> {
+  const form = new FormData();
+  form.append("recorded_file", params.wav, "recording.wav");
+  form.append("target", params.target);
+  if (params.targetSound) form.append("target_sound", params.targetSound);
+  form.append("result", JSON.stringify(params.result));
+  form.append("expected", JSON.stringify(params.expected));
+  form.append("note", params.note);
+  const res = await api.post<SavedIpaTest>("/api/ipa/save_test/", form);
+  return res.data;
 }

@@ -20,6 +20,18 @@ import {
 const cell = "border border-gray-300 px-2 py-1 align-top";
 const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
 
+// One sound of a take. With a target sound: practice, or the word's pass/fail; otherwise its score.
+type TakeSound = NonNullable<PhonicsTake["score"]>["sounds"][number];
+const soundText = (s: TakeSound) =>
+  s.counts === false ? "practice"
+  : s.missing || s.score == null ? "not heard"
+  : typeof s.passed === "boolean" ? (s.passed ? "✓ passed" : "✗ failed")
+  : String(Math.round(s.score));
+const soundClass = (s: TakeSound) =>
+  s.counts === false || s.missing || s.score == null ? "text-gray-400"
+  : typeof s.passed === "boolean" ? (s.passed ? "text-green-700" : "text-red-700")
+  : scoreClass(s.score);
+
 // The exercise as the teacher typed it: "-" on the items made voiceless against the dropdown.
 const exerciseText = (e: PhonicsExercise) => {
   const voices = itemVoices(e);
@@ -65,15 +77,16 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
     .sort((a, b) => a.user_name.localeCompare(b.user_name));
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-gray-300 bg-white p-3">
-      <h4 className="m-0 font-bold">Student results</h4>
+    <fieldset className="flex flex-col gap-2 rounded-md border border-gray-400 p-3">
+      <legend className="px-1 text-lg font-semibold text-gray-800">Student results</legend>
       {error && <p className="m-0 text-sm text-red-600">⚠️ {error}</p>}
       {!exercise ? (
         <p className="m-0 text-sm text-gray-600">No phonics sounds sent yet (in the last 24 hours).</p>
       ) : (
         <>
           <p className="m-0 text-sm text-gray-700">
-            “{exerciseText(exercise)}” · {phonicsVoiceLabel(exercise.voice)} · sent{" "}
+            “{exerciseText(exercise)}” · {phonicsVoiceLabel(exercise.voice)}
+            {exercise.target_sound && <> · target sound /{exercise.target_sound}/</>} · sent{" "}
             {new Date(exercise.sent_at).toLocaleTimeString()}
           </p>
           {rows.length === 0 ? (
@@ -119,8 +132,8 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
                         <td className={cell}>
                           {t.score && t.score.sounds.length > 0
                             ? t.score.sounds.map((s, i) => (
-                                <span key={i} className={`mr-2 ${s.missing || s.score == null ? "text-gray-400" : scoreClass(s.score)}`}>
-                                  {s.target || i + 1}: {s.missing || s.score == null ? "not heard" : Math.round(s.score)}
+                                <span key={i} className={`mr-2 ${soundClass(s)}`}>
+                                  {s.target || i + 1}: {soundText(s)}
                                 </span>
                               ))
                             : "–"}
@@ -152,6 +165,6 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
           )}
         </>
       )}
-    </div>
+    </fieldset>
   );
 }

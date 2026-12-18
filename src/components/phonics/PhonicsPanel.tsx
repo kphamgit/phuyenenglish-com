@@ -5,18 +5,14 @@ import PhonicsScoringNote from "./PhonicsScoringNote";
 import { findDefaultPhonicsVideo, loadPhonicsItems, parsePhonicsString, playPhonicsItems } from "./phonicsPlayer";
 import {
   fetchPhonicsHealth,
-  fetchPhonicsPhonemes,
-  fetchPhonicsPronounce,
   fetchPhonicsVideos,
-  submitPhonicsAttempt,
   type PhonicsAttemptResult,
   type PhonicsDrillType,
   type PhonicsHealthResponse,
-  type PhonicsPhonemesResponse,
   type PhonicsRepeatResult,
-  type PhonicsSingleMode,
   type PhonicsSingleResult,
   type PhonicsVideosMap,
+  type QuestionDrillResult,
   type VoicelessRepeatResult,
   type VoicelessSingleResult,
   type WordDrillResult,
@@ -25,47 +21,23 @@ import {
   PHONICS_VOICES,
   SEND_MAX_ITEMS,
   VOICELESS_MARKER,
+  fetchTargetSounds,
   itemVoices,
+  phonicsDrillFor,
   phonicsVoiceLabel,
+  scorePhonicsTake,
   sendLettersProblem,
   sendPhonicsToStudents,
+  type PhonicsPrompt,
   type PhonicsVoice,
+  type TargetSoundChoice,
 } from "./phonicsPrompt";
 
-// The teacher's Phonics tab: a simple bench for trying the phonics drills of phonicsClient.ts
-// (Django's /api/phonics/*, which forwards to VoiceAnalyzer's phonics pipeline). Pick a target and a
-// drill, hear the reference, preview its phonemes, record yourself and see the score.
-
-const DRILLS: { value: PhonicsDrillType; label: string; help: string }[] = [
-  { value: "single", label: "Single sound / word", help: "Say the target once." },
-  { value: "repeat", label: "Repeat", help: "Say the target several times, with a short pause between." },
-  { value: "word_drill", label: "Word drill (repeated)", help: "Say a word sequence (e.g. ease, ease, easy) with short pauses — checks final/linking consonants, vowels, and word stress." },
-  { value: "voiceless", label: "Voiceless sound", help: "A voiceless sound on its own (p, t, k, f, s, sh, ch, th): air only, no voice." },
-  { value: "voiceless_repeat", label: "Voiceless, repeated", help: "The voiceless sound several times, with a short pause between." },
-];
-
-const MODES: { value: PhonicsSingleMode; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "letter", label: "Letter sound (/b/)" },
-  { value: "letter_name", label: "Letter name (bee)" },
-  { value: "word", label: "Word" },
-];
-
-// Ready-made tries, one click each.
-const PRESETS: { label: string; target: string; drill: PhonicsDrillType; mode?: PhonicsSingleMode; count?: number }[] = [
-  { label: "b (letter sound)", target: "b", drill: "single", mode: "letter" },
-  { label: "m (letter sound)", target: "m", drill: "single", mode: "letter" },
-  { label: "cat (word)", target: "cat", drill: "single", mode: "word" },
-  { label: "b × 3", target: "b", drill: "repeat", mode: "letter", count: 3 },
-  { label: "ease, ease, easy", target: "ease, ease, easy", drill: "word_drill", mode: "word" },
-  { label: "please, please, pleasing", target: "please, please, pleasing", drill: "word_drill", mode: "word" },
-  { label: "s (voiceless)", target: "s", drill: "voiceless" },
-  { label: "sh (voiceless)", target: "sh", drill: "voiceless" },
-  { label: "p × 3 (voiceless)", target: "p", drill: "voiceless_repeat", count: 3 },
-];
+// The teacher's Phonics tab: send letters/words to the students (Django's /api/phonics/*, which
+// forwards to VoiceAnalyzer's phonics pipeline), try the same string yourself and see the score,
+// and see the students' handed-in takes.
 
 const isRepeat = (d: PhonicsDrillType) => d === "repeat" || d === "word_drill" || d === "voiceless_repeat";
-const isVoiceless = (d: PhonicsDrillType) => d === "voiceless" || d === "voiceless_repeat";
 
 const errorText = (err: unknown, what: string) => {
   const data = (err as { response?: { data?: unknown } }).response?.data;
@@ -77,16 +49,10 @@ const errorText = (err: unknown, what: string) => {
 };
 
 export default function PhonicsPanel() {
-  const [target, setTarget] = useState("b");
-  const [drill, setDrill] = useState<PhonicsDrillType>("single");
-  const [mode, setMode] = useState<PhonicsSingleMode>("letter");
-  const [count, setCount] = useState(3);
 
   const [health, setHealth] = useState<PhonicsHealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [phonemes, setPhonemes] = useState<PhonicsPhonemesResponse | null>(null);
-  const [reference, setReference] = useState<{ url: string; source: string } | null>(null);
-  const [busy, setBusy] = useState<"phonemes" | "reference" | "score" | null>(null);
+  const [scoring, setScoring] = useState(false);
   // Send To Students: letters, digraphs or words (e.g. "z, z, is") and how they should be sounded;
   // an item ending in "-" is voiceless whatever the dropdown says ("s-, s-, miss"). The outcome is
   // shown next to the button.
@@ -105,16 +71,47 @@ export default function PhonicsPanel() {
   const [sendMessage, setSendMessage] = useState<{ ok: boolean; text: string } | null>(null);
   // Commas between the items and at most SEND_MAX_ITEMS of them, shown as the teacher types.
   const sendProblem = sendLettersProblem(sendLetters);
+  // "Target sound": a consonant of the words (English letters & words only). The students' takes are
+  // then scored as a Phonics quiz question: only the words with it count, and only it decides.
+  // "" = none (every sound scored, as before). The choices are the words' consonants, read from
+  // the string half a second after the last keystroke; a choice the string no longer has is none.
+  const [targetSound, setTargetSound] = useState("");
+  const [soundChoices, setSoundChoices] = useState<{ letters: string; sounds: TargetSoundChoice[] } | null>(null);
+  const targetSoundsWanted = sendVoice === "voiced_english" && !!sendLetters.trim() && !sendProblem;
+  useEffect(() => {
+    if (!targetSoundsWanted) return;
+    let live = true;
+    const letters = sendLetters;
+    const timer = window.setTimeout(() => {
+      fetchTargetSounds(letters).then((sounds) => live && setSoundChoices({ letters, sounds }));
+    }, 500);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [sendLetters, targetSoundsWanted]);
+  const targetChoices = targetSoundsWanted && soundChoices?.letters === sendLetters ? soundChoices.sounds : [];
+  // Why the dropdown can't be used right now (it's always shown, greyed out with this reason).
+  const targetSoundBlocked =
+    sendVoice !== "voiced_english" ? "Only with “English letters & words”."
+    : !sendLetters.trim() ? "Type the letters and words first, with at least one word (e.g. z, z, ease)."
+    : sendProblem ? "Fix the letters and words first."
+    : soundChoices?.letters !== sendLetters ? "Reading the sounds…"
+    : targetChoices.length === 0 ? "Add a word (e.g. ease): letters alone have no target sound."
+    : null;
+  const chosenTarget = targetChoices.some((c) => c.ipa === targetSound) ? targetSound : "";
   // "Play string": the teacher hears the input as the students' Play button would play it. Clips are
   // kept (by "voice:letter") for the next plays.
   const stringClips = useRef(new Map<string, string>());
   const [stringState, setStringState] = useState<"idle" | "loading" | "playing">("idle");
   // The exercise last sent from this page (reloads the student results at the bottom).
   const [sentId, setSentId] = useState<string | undefined>(undefined);
-  const [result, setResult] = useState<PhonicsAttemptResult | null>(null);
+  // Try it myself: the score of the teacher's own take of the Send To Students string, and the
+  // drill it was scored with (the one the students' takes get).
+  const [result, setResult] = useState<{ score: PhonicsAttemptResult; drill: PhonicsDrillType } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { recording, converting, take, error: recorderError, record, stop, reset } = useRecorder({ normalize: false });
+  const { recording, converting, take, error: recorderError, record, stop } = useRecorder({ normalize: false });
 
   const checkHealth = () => {
     setHealthError(null);
@@ -143,43 +140,6 @@ export default function PhonicsPanel() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultVideoKey]);
-
-  // Free the reference clip's object URL when it's replaced or the panel goes away.
-  useEffect(() => () => { if (reference) URL.revokeObjectURL(reference.url); }, [reference]);
-
-  // A new target or drill: the old reference, phonemes, take and score no longer apply.
-  const clearOutputs = () => {
-    setPhonemes(null);
-    setReference(null);
-    setResult(null);
-    setError(null);
-    reset();
-  };
-
-  const applyPreset = (p: (typeof PRESETS)[number]) => {
-    setTarget(p.target);
-    setDrill(p.drill);
-    if (p.mode) setMode(p.mode);
-    if (p.count) setCount(p.count);
-    clearOutputs();
-  };
-
-  const playReference = async () => {
-    const t = target.trim();
-    if (!t) return;
-    setBusy("reference");
-    setError(null);
-    try {
-      const { blob, source } = await fetchPhonicsPronounce(t, isVoiceless(drill) ? "voiceless" : mode);
-      const url = URL.createObjectURL(blob);
-      setReference({ url, source });
-      void new Audio(url).play().catch(() => {});
-    } catch (err) {
-      setError(errorText(err, "Loading the reference audio"));
-    } finally {
-      setBusy(null);
-    }
-  };
 
   useEffect(() => {
     const kept = stringClips.current;
@@ -217,14 +177,14 @@ export default function PhonicsPanel() {
     setSending(true);
     setSendMessage(null);
     try {
-      const sent = await sendPhonicsToStudents(sendLetters, sendVoice, sendShowLetters, sendIncludeVideo ? sendVideoUrl : "");
+      const sent = await sendPhonicsToStudents(sendLetters, sendVoice, sendShowLetters, sendIncludeVideo ? sendVideoUrl : "", chosenTarget);
       setSentId(sent.phonics_id);
       // As the teacher would write it: the dropdown's choice, and "-" on the items it made voiceless.
       const voices = itemVoices(sent);
       const items = sent.letters.map((l, i) => (voices[i] === "voiceless" && sent.voice !== "voiceless" ? `${l}${VOICELESS_MARKER}` : l));
       setSendMessage({
         ok: true,
-        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.video_id ? " with the video" : ""} to the students.`,
+        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.target_sound ? `, target sound /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
       });
     } catch (err) {
       setSendMessage({ ok: false, text: errorText(err, "Sending") });
@@ -233,45 +193,34 @@ export default function PhonicsPanel() {
     }
   };
 
-  const previewPhonemes = async () => {
-    const t = target.trim();
-    if (!t) return;
-    setBusy("phonemes");
-    setError(null);
-    try {
-      setPhonemes(await fetchPhonicsPhonemes(t, mode));
-    } catch (err) {
-      setError(errorText(err, "Loading the phonemes"));
-    } finally {
-      setBusy(null);
-    }
-  };
-
+  // Try it myself: the take is scored against the Send To Students string, as a student's take of
+  // it would be (scorePhonicsTake).
   const score = async () => {
-    const t = target.trim();
-    if (!take || !t) return;
-    setBusy("score");
+    if (!take || scoring) return;
+    let prompt: PhonicsPrompt;
+    try {
+      const items = parsePhonicsString(sendLetters, sendVoice);
+      if (items.length === 0) {
+        setError("Type the letters or words in the Send To Students box first.");
+        return;
+      }
+      prompt = {
+        phonics_id: "", letters: items.map((it) => it.letter), voices: items.map((it) => it.voice), voice: sendVoice,
+        target_sound: chosenTarget || null,
+      };
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    setScoring(true);
     setError(null);
     setResult(null);
     try {
-      setResult(
-        await submitPhonicsAttempt({
-          audio: take.wav,
-          target: t,
-          drillType: drill,
-          mode: isVoiceless(drill) || drill === "word_drill" ? undefined : mode,
-          expectedCount:
-            drill === "word_drill"
-              ? (/[,\s;]+/.test(t) ? undefined : count)
-              : isRepeat(drill)
-                ? count
-                : undefined,
-        }),
-      );
+      setResult({ score: await scorePhonicsTake(prompt, take.wav), drill: phonicsDrillFor(prompt) });
     } catch (err) {
       setError(errorText(err, "Scoring"));
     } finally {
-      setBusy(null);
+      setScoring(false);
     }
   };
 
@@ -300,85 +249,6 @@ export default function PhonicsPanel() {
         </div>
       </div>
 
-      {/* Ready-made tries */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-sm text-gray-600">Try:</span>
-        {PRESETS.map((p) => (
-          <button
-            key={p.label}
-            onClick={() => applyPreset(p)}
-            className="px-2 py-0.5 rounded-full border border-blue-300 bg-blue-50 text-sm text-blue-800 hover:bg-blue-100"
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-
-      {/* The drill */}
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col text-sm text-gray-700">
-          Target
-          <input
-            value={target}
-            onChange={(e) => { setTarget(e.target.value); clearOutputs(); }}
-            className={`${input} w-28`}
-            placeholder="b, sh, cat"
-          />
-        </label>
-        <label className="flex flex-col text-sm text-gray-700">
-          Drill
-          <select
-            value={drill}
-            onChange={(e) => { setDrill(e.target.value as PhonicsDrillType); clearOutputs(); }}
-            className={input}
-          >
-            {DRILLS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-          </select>
-        </label>
-        {!isVoiceless(drill) && (
-          <label className="flex flex-col text-sm text-gray-700">
-            Say it as
-            <select
-              value={mode}
-              onChange={(e) => { setMode(e.target.value as PhonicsSingleMode); clearOutputs(); }}
-              className={input}
-            >
-              {MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
-          </label>
-        )}
-        {isRepeat(drill) && (
-          <label className="flex flex-col text-sm text-gray-700">
-            Times
-            <input
-              type="number"
-              min={2}
-              max={10}
-              value={count}
-              onChange={(e) => setCount(Math.max(2, Math.min(10, Number(e.target.value) || 2)))}
-              className={`${input} w-16`}
-            />
-          </label>
-        )}
-      </div>
-      <p className="m-0 text-xs text-gray-500">{DRILLS.find((d) => d.value === drill)?.help}</p>
-
-      {/* Reference and phonemes */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button onClick={playReference} disabled={!target.trim() || busy !== null} className={`${button} bg-teal-600 hover:bg-teal-700`}>
-          {busy === "reference" ? "Loading…" : "▶ Play reference"}
-        </button>
-        {reference && (
-          <button onClick={() => void new Audio(reference.url).play().catch(() => {})} className="text-sm underline text-teal-700">
-            play again <span className="text-gray-500">({reference.source})</span>
-          </button>
-        )}
-        {!isVoiceless(drill) && (
-          <button onClick={previewPhonemes} disabled={!target.trim() || busy !== null} className={`${button} bg-indigo-600 hover:bg-indigo-700`}>
-            {busy === "phonemes" ? "Loading…" : "Show phonemes"}
-          </button>
-        )}
-      </div>
       <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -390,7 +260,7 @@ export default function PhonicsPanel() {
         </button>
         <input
           value={sendLetters}
-          onChange={(e) => setSendLetters(e.target.value)}
+          onChange={(e) => { setSendLetters(e.target.value); setResult(null); }}
           placeholder="e.g. z, z, is  or  s-, s-, miss"
           aria-label={`Letters, digraphs or words to send, separated by commas, at most ${SEND_MAX_ITEMS}`}
           title={`Separate them with commas, at most ${SEND_MAX_ITEMS}`}
@@ -398,7 +268,7 @@ export default function PhonicsPanel() {
         />
         <select
           value={sendVoice}
-          onChange={(e) => setSendVoice(e.target.value as PhonicsVoice)}
+          onChange={(e) => { setSendVoice(e.target.value as PhonicsVoice); setResult(null); }}
           aria-label="How the sounds are voiced"
           className={input}
         >
@@ -472,6 +342,36 @@ export default function PhonicsPanel() {
           </>
         )}
       </div>
+      <div className="flex flex-col gap-1">
+        <label className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
+          <b className="text-red-700">Target sound</b>
+          <select
+            value={chosenTarget}
+            onChange={(e) => { setTargetSound(e.target.value); setResult(null); }}
+            disabled={!!targetSoundBlocked}
+            className={`${input} disabled:opacity-50`}
+          >
+            <option value="">None (score every sound)</option>
+            {targetChoices.map((c) => (
+              <option key={c.ipa} value={c.ipa}>
+                /{c.ipa}/{c.hint ? ` ${c.hint}` : ""} (in {c.items.join(", ")})
+              </option>
+            ))}
+          </select>
+          {targetSoundBlocked && <span className="text-gray-500">{targetSoundBlocked}</span>}
+        </label>
+        <p className="m-0 text-sm text-gray-600 leading-relaxed">
+          {chosenTarget ? (
+            <>
+              The takes are scored as a Phonics quiz question: only the words with /{chosenTarget}/ count. A word
+              fails when the sound is missing or said without voice (“eass” for “ease”); the rest of the word, its
+              vowels included, isn't judged. Letters, and words without the sound, are practice. Each word: pass or fail.
+            </>
+          ) : (
+            <>Choose a sound to judge only that sound, as in a Phonics quiz question. With none, every sound gets a score from 0 to 100.</>
+          )}
+        </p>
+      </div>
       <p className="m-0 text-sm text-gray-600 leading-relaxed">{PHONICS_VOICES.find((v) => v.value === sendVoice)?.help}</p>
       {/* The "-" marker: per-item voicing in one send. */}
       {/* How many items, and the commas between them. */}
@@ -493,25 +393,14 @@ export default function PhonicsPanel() {
       </p>
       <PhonicsScoringNote />
       </div>
-      {phonemes && (
-        <div className="text-sm text-gray-800">
-          <span className="font-semibold">/{phonemes.phonemes.map((p) => p.ipa).join(" ")}/</span>{" "}
-          <span className="text-gray-500">
-            ({phonemes.mode}, {phonemes.syllable_count} syllable{phonemes.syllable_count === 1 ? "" : "s"}
-            {phonemes.example_word ? `, as in “${phonemes.example_word}”` : ""})
-          </span>
-          <ul className="m-0 mt-1 pl-5 list-disc">
-            {phonemes.phonemes.map((p, i) => <li key={i}><strong>{p.ipa}</strong>: {p.hint}</li>)}
-          </ul>
-          <Warnings list={phonemes.warnings} />
-        </div>
-      )}
-
-      {/* Record and score */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3">
+      {/* Try it myself: record and score your own take. */}
+      <fieldset className="flex flex-col gap-2 rounded-md border border-gray-400 p-3">
+      <legend className="px-1 text-lg font-semibold text-gray-800">Try it myself</legend>
+      <p className="m-0 text-sm text-gray-600">Record the Send To Students string and score it as the students' takes are scored.</p>
+      <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={() => { setResult(null); void record(); }}
-          disabled={recording || converting || busy === "score"}
+          disabled={recording || converting || scoring}
           className={`${button} bg-red-600 hover:bg-red-700`}
         >
           {take ? "Record again" : "● Record"}
@@ -524,15 +413,16 @@ export default function PhonicsPanel() {
         {take && !recording && (
           <>
             <audio key={take.url} src={take.url} controls className="h-8" />
-            <button onClick={score} disabled={busy !== null || !target.trim()} className={`${button} bg-blue-600 hover:bg-blue-700`}>
-              {busy === "score" ? "Scoring…" : "Score it"}
+            <button onClick={score} disabled={scoring || !sendLetters.trim()} className={`${button} bg-blue-600 hover:bg-blue-700`}>
+              {scoring ? "Scoring…" : "Score it"}
             </button>
           </>
         )}
       </div>
 
       {shownError && <p className="m-0 text-sm text-red-700">⚠️ {shownError}</p>}
-      {result && <ResultView result={result} drill={drill} />}
+      {result && <ResultView result={result.score} drill={result.drill} />}
+      </fieldset>
 
       {/* The students' handed-in takes (Submit in their Phonics view). */}
       <PhonicsResults phonicsId={sentId} />
@@ -571,6 +461,7 @@ function ResultView({ result, drill }: { result: PhonicsAttemptResult; drill: Ph
       {drill === "single" && <SingleDetails r={result as PhonicsSingleResult} />}
       {drill === "voiceless" && <VoicelessDetails r={result as VoicelessSingleResult} />}
       {isRepeat(drill) && <RepeatDetails r={result as PhonicsRepeatResult | WordDrillResult | VoicelessRepeatResult} />}
+      {drill === "question" && <QuestionDetails r={result as QuestionDrillResult} />}
 
       <details>
         <summary className="cursor-pointer text-xs text-gray-500">Raw reply</summary>
@@ -627,6 +518,36 @@ function VoicelessDetails({ r }: { r: VoicelessSingleResult }) {
       {d.heavy_vowel_detected && <span className="text-red-700"> · added vowel</span>}
       {d.coaching_tip && <div className="text-blue-900">💡 {d.coaching_tip}</div>}
     </div>
+  );
+}
+
+// A take scored with a target sound: pass or fail per word, the rest practice.
+function QuestionDetails({ r }: { r: QuestionDrillResult }) {
+  const verdictClass = (o: QuestionDrillResult["occurrences"][number]) =>
+    !o.counts ? "text-gray-500" : o.passed ? "text-green-700" : "text-red-700";
+  return (
+    <>
+      <div className="text-gray-700">
+        Target sound /{r.target_sound}/ · {r.passed_count} of {r.counted} word{r.counted === 1 ? "" : "s"} passed · heard{" "}
+        {r.detected_count} of {r.expected_count}
+      </div>
+      <table className="border-collapse bg-white">
+        <thead>
+          <tr><th className={cell}>#</th><th className={cell}>Verdict</th><th className={cell}>Word score</th><th className={cell}>Heard</th><th className={cell}>Note</th></tr>
+        </thead>
+        <tbody>
+          {r.occurrences.map((o) => (
+            <tr key={o.index}>
+              <td className={cell}>{o.index} · {o.target}</td>
+              <td className={`${cell} ${verdictClass(o)}`}>{o.grade}</td>
+              <td className={cell}>{o.counts && !o.missing ? Math.round(o.score) : "—"}</td>
+              <td className={cell}>/{o.heard_phonemes.join(" ")}/</td>
+              <td className={cell}>{o.feedback.join(" ")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
