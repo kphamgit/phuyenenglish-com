@@ -43,7 +43,7 @@ export default function IpaSaveTest({ wav, target, targetSound, result }: {
     <div className="flex flex-col gap-2 rounded border border-gray-300 bg-white p-3 text-sm">
       <div className="font-semibold text-gray-800">Save this test</div>
       <p className="m-0 text-gray-600">
-        Keeps this recording and the app's result, so you can ask Claude to “run my IPA regression tests” after a
+        Keeps this recording and the app's result, so you can ask the AI to “run my IPA regression tests” after a
         change to the scoring. Optional: say how you said each item (e.g. wrong on purpose), so the run can tell
         whether the app gets it right.
       </p>
@@ -93,7 +93,7 @@ function SavedDetails({ saved }: { saved: SavedIpaTest }) {
     ["Recording", saved.recording],
     ["Result", saved.record],
     ["Your verdicts", saved.expected_count ? `${saved.expected_count} item(s) marked right/wrong` : "none (only the app's result was kept)"],
-    ["Regression copy", `verdict_archive/${dev ? "dev" : "production"}/ipa_tests/ in the Django folder, made when Claude runs ipa_regression`],
+    ["Regression copy", `verdict_archive/${dev ? "dev" : "production"}/ipa_tests/ in the Django folder, made when the AI runs ipa_regression`],
   ];
   return (
     <div className="rounded border border-emerald-200 bg-emerald-50 p-2 text-xs text-gray-800">
