@@ -14,7 +14,6 @@ import {
   type PhonicsVideosMap,
   type QuestionDrillResult,
   type VoicelessRepeatResult,
-  type VoicelessSingleResult,
   type WordDrillResult,
 } from "./phonicsClient";
 import {
@@ -28,8 +27,8 @@ import {
   scorePhonicsTake,
   sendLettersProblem,
   sendPhonicsToStudents,
+  type PhonicsDropdownVoice,
   type PhonicsPrompt,
-  type PhonicsVoice,
   type TargetSoundChoice,
 } from "./phonicsPrompt";
 
@@ -38,6 +37,31 @@ import {
 // and see the students' handed-in takes.
 
 const isRepeat = (d: PhonicsDrillType) => d === "repeat" || d === "word_drill" || d === "voiceless_repeat";
+
+const LEAD_LETTER_TO_IPA: Record<string, string[]> = {
+  b: ["b"], c: ["k", "s"], ck: ["k"], ch: ["tʃ"], d: ["d"], f: ["f"], ph: ["f"],
+  g: ["ɡ", "dʒ"], h: ["h"], j: ["dʒ"], k: ["k"], l: ["l"], m: ["m"], n: ["n"],
+  ng: ["ŋ"], p: ["p"], r: ["ɹ"], s: ["s"], sh: ["ʃ"], t: ["t"], th: ["θ", "ð"],
+  v: ["v"], w: ["w"], wh: ["w"], y: ["j"], z: ["z"],
+};
+
+// Auto-pick the obvious Target sound when there's only one consonant in the words ("ease, ease, easy"
+// -> /z/) or a single unique lead-in letter matches one consonant ("z, z, lives" -> /z/, "s-, s-, miss" -> /s/).
+function pickDefaultTargetSound(lettersText: string, choices: TargetSoundChoice[]): string {
+  if (choices.length === 0) return "";
+  if (choices.length === 1) return choices[0].ipa;
+  const parts = lettersText
+    .split(",")
+    .map((p) => p.trim().toLowerCase().replace(/-$/, ""))
+    .filter(Boolean);
+  const leadLetters = [...new Set(parts.filter((p) => p in LEAD_LETTER_TO_IPA))];
+  if (leadLetters.length === 1) {
+    const candidates = LEAD_LETTER_TO_IPA[leadLetters[0]];
+    const matched = choices.filter((c) => candidates.includes(c.ipa));
+    if (matched.length === 1) return matched[0].ipa;
+  }
+  return "";
+}
 
 const errorText = (err: unknown, what: string) => {
   const data = (err as { response?: { data?: unknown } }).response?.data;
@@ -57,7 +81,7 @@ export default function PhonicsPanel() {
   // an item ending in "-" is voiceless whatever the dropdown says ("s-, s-, miss"). The outcome is
   // shown next to the button.
   const [sendLetters, setSendLetters] = useState("");
-  const [sendVoice, setSendVoice] = useState<PhonicsVoice>("voiceless");
+  const [sendVoice, setSendVoice] = useState<PhonicsDropdownVoice>("voiced_english");
   // "include letters/words": the students see them under the Play button (off: listening only).
   const [sendShowLetters, setSendShowLetters] = useState(false);
   // "Include video": a coaching video (an unlisted YouTube link, say) the students watch with the
@@ -71,10 +95,9 @@ export default function PhonicsPanel() {
   const [sendMessage, setSendMessage] = useState<{ ok: boolean; text: string } | null>(null);
   // Commas between the items and at most SEND_MAX_ITEMS of them, shown as the teacher types.
   const sendProblem = sendLettersProblem(sendLetters);
-  // "Target sound": a consonant of the words (English letters & words only). The students' takes are
-  // then scored as a Phonics quiz question: only the words with it count, and only it decides.
-  // "" = none (every sound scored, as before). The choices are the words' consonants, read from
-  // the string half a second after the last keystroke; a choice the string no longer has is none.
+  // "Target sound" (required): a consonant of the words (Standard mode only). Every live Phonics
+  // take is scored as a Phonics quiz question: only words containing the target sound count, and
+  // lead-in letters are practice only. Auto-selects the obvious sound when unambiguous.
   const [targetSound, setTargetSound] = useState("");
   const [soundChoices, setSoundChoices] = useState<{ letters: string; sounds: TargetSoundChoice[] } | null>(null);
   const targetSoundsWanted = sendVoice === "voiced_english" && !!sendLetters.trim() && !sendProblem;
@@ -83,7 +106,13 @@ export default function PhonicsPanel() {
     let live = true;
     const letters = sendLetters;
     const timer = window.setTimeout(() => {
-      fetchTargetSounds(letters).then((sounds) => live && setSoundChoices({ letters, sounds }));
+      fetchTargetSounds(letters).then((sounds) => {
+        if (!live) return;
+        setSoundChoices({ letters, sounds });
+        setTargetSound((prev) =>
+          sounds.some((c) => c.ipa === prev) ? prev : pickDefaultTargetSound(letters, sounds),
+        );
+      });
     }, 500);
     return () => {
       live = false;
@@ -93,11 +122,11 @@ export default function PhonicsPanel() {
   const targetChoices = targetSoundsWanted && soundChoices?.letters === sendLetters ? soundChoices.sounds : [];
   // Why the dropdown can't be used right now (it's always shown, greyed out with this reason).
   const targetSoundBlocked =
-    sendVoice !== "voiced_english" ? "Only with “English letters & words”."
-    : !sendLetters.trim() ? "Type the letters and words first, with at least one word (e.g. z, z, ease)."
+    sendVoice !== "voiced_english" ? "Only with “Standard (letters & words)” (Vietnamese letters are for ▶ Play string only)."
+    : !sendLetters.trim() ? "Type at least one word (e.g. z, z, ease or ease, ease, easy)."
     : sendProblem ? "Fix the letters and words first."
     : soundChoices?.letters !== sendLetters ? "Reading the sounds…"
-    : targetChoices.length === 0 ? "Add a word (e.g. ease): letters alone have no target sound."
+    : targetChoices.length === 0 ? "Add a word with a consonant sound (e.g. ease): letters alone can't be sent or scored."
     : null;
   const chosenTarget = targetChoices.some((c) => c.ipa === targetSound) ? targetSound : "";
   // "Play string": the teacher hears the input as the students' Play button would play it. Clips are
@@ -170,6 +199,10 @@ export default function PhonicsPanel() {
 
   const sendToStudents = async () => {
     if (!sendLetters.trim() || sendProblem || sending) return;
+    if (!chosenTarget) {
+      setSendMessage({ ok: false, text: "Choose a Target phoneme first (at least one word is required)." });
+      return;
+    }
     if (sendIncludeVideo && !sendVideoUrl.trim()) {
       setSendMessage({ ok: false, text: "Enter the video link, or untick “Include video”." });
       return;
@@ -181,10 +214,10 @@ export default function PhonicsPanel() {
       setSentId(sent.phonics_id);
       // As the teacher would write it: the dropdown's choice, and "-" on the items it made voiceless.
       const voices = itemVoices(sent);
-      const items = sent.letters.map((l, i) => (voices[i] === "voiceless" && sent.voice !== "voiceless" ? `${l}${VOICELESS_MARKER}` : l));
+      const items = sent.letters.map((l, i) => (voices[i] === "voiceless" ? `${l}${VOICELESS_MARKER}` : l));
       setSendMessage({
         ok: true,
-        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.target_sound ? `, target sound /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
+        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.target_sound ? `, target phoneme /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
       });
     } catch (err) {
       setSendMessage({ ok: false, text: errorText(err, "Sending") });
@@ -204,9 +237,13 @@ export default function PhonicsPanel() {
         setError("Type the letters or words in the Send To Students box first.");
         return;
       }
+      if (!chosenTarget) {
+        setError("Choose a Target phoneme first (at least one word is required).");
+        return;
+      }
       prompt = {
         phonics_id: "", letters: items.map((it) => it.letter), voices: items.map((it) => it.voice), voice: sendVoice,
-        target_sound: chosenTarget || null,
+        target_sound: chosenTarget,
       };
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -253,7 +290,8 @@ export default function PhonicsPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={sendToStudents}
-          disabled={!sendLetters.trim() || !!sendProblem || sending}
+          disabled={!sendLetters.trim() || !!sendProblem || !chosenTarget || sending}
+          title={!chosenTarget ? "Choose a Target phoneme first (requires at least one word)" : undefined}
           className={`${button} bg-orange-600 hover:bg-orange-700`}
         >
           {sending ? "Sending…" : "Send To Students"}
@@ -268,7 +306,7 @@ export default function PhonicsPanel() {
         />
         <select
           value={sendVoice}
-          onChange={(e) => { setSendVoice(e.target.value as PhonicsVoice); setResult(null); }}
+          onChange={(e) => { setSendVoice(e.target.value as PhonicsDropdownVoice); setResult(null); }}
           aria-label="How the sounds are voiced"
           className={input}
         >
@@ -344,14 +382,14 @@ export default function PhonicsPanel() {
       </div>
       <div className="flex flex-col gap-1">
         <label className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
-          <b className="text-red-700">Target sound</b>
+          <b className="text-red-700">Target phoneme *</b>
           <select
             value={chosenTarget}
             onChange={(e) => { setTargetSound(e.target.value); setResult(null); }}
             disabled={!!targetSoundBlocked}
             className={`${input} disabled:opacity-50`}
           >
-            <option value="">None (score every sound)</option>
+            <option value="">Choose a target phoneme…</option>
             {targetChoices.map((c) => (
               <option key={c.ipa} value={c.ipa}>
                 /{c.ipa}/{c.hint ? ` ${c.hint}` : ""} (in {c.items.join(", ")})
@@ -363,30 +401,48 @@ export default function PhonicsPanel() {
         <p className="m-0 text-sm text-gray-600 leading-relaxed">
           {chosenTarget ? (
             <>
-              The takes are scored as a Phonics quiz question: only the words with /{chosenTarget}/ count. A word
-              fails when the sound is missing or said without voice (“eass” for “ease”); the rest of the word, its
-              vowels included, isn't judged. Letters, and words without the sound, are practice. Each word: pass or fail.
+              Scored as a Phonics quiz question: <b>only words</b> with <b>/{chosenTarget}/</b> get scored (pass or
+              fail). A word fails when /{chosenTarget}/ is dropped or said without voice (“eass” for “ease”).{" "}
+              <b>Individual letters that appear with words (e.g. <span className="text-red-700">"z, z, his"</span>)
+              won't get scored</b> — they are practice only, along with any words without /{chosenTarget}/.
             </>
           ) : (
-            <>Choose a sound to judge only that sound, as in a Phonics quiz question. With none, every sound gets a score from 0 to 100.</>
+            <>
+              Required to send or score: pick the consonant phoneme to check. Every live Phonics drill is scored on its
+              target phoneme (pass or fail), just like a Phonics quiz question.{" "}
+              <b>Individual letters that appear with words (e.g. <span className="text-red-700">"z, z, his"</span>)
+              won't get scored — only the words do.</b>
+            </>
           )}
         </p>
       </div>
-      <p className="m-0 text-sm text-gray-600 leading-relaxed">{PHONICS_VOICES.find((v) => v.value === sendVoice)?.help}</p>
+      <p className="m-0 text-sm text-gray-600 leading-relaxed">
+        {sendVoice === "voiced_english" ? (
+          <>
+            Voiced letters (phonics/letters/voiced/), words &amp; custom sounds (phonics/words/, e.g.{" "}
+            <span className="font-semibold text-red-700">"z, z, is"</span> or{" "}
+            <span className="font-semibold text-red-700">"v, v, sờ-v"</span>), and trailing "-" for air-only voiceless letters
+            (e.g. <span className="font-semibold text-red-700">"s-, s-, miss"</span>).
+          </>
+        ) : (
+          PHONICS_VOICES.find((v) => v.value === sendVoice)?.help
+        )}
+      </p>
       {/* The "-" marker: per-item voicing in one send. */}
       {/* How many items, and the commas between them. */}
       <p className="m-0 text-sm text-gray-600 leading-relaxed">
-        Note: send 1 to {SEND_MAX_ITEMS} letters or words. With more than one, put a comma between them, e.g.{" "}
-        <span className="font-semibold text-red-700">"ease"</span>, <span className="font-semibold text-red-700">"ease, easy"</span> or <span className="font-semibold text-red-700">"z, z, ease"</span>. Strings without
-        commas, i.e. <span className="font-semibold text-red-700">"z z ease"</span> or with more than {SEND_MAX_ITEMS} words/letters, will not be sent.
-        <b>If there's only one item, that item can't be a letter.</b> For example, a string like <b className="text-red-700">"s"</b>,{" "}
-        <b className="text-red-700">"ch"</b> or <b className="text-red-700">"z"</b> will be rejected.
+        Note: send 1 to {SEND_MAX_ITEMS} items separated by commas, including <b>at least one word</b> and a{" "}
+        <b>Target phoneme</b>, e.g. <span className="font-semibold text-red-700">"ease"</span>,{" "}
+        <span className="font-semibold text-red-700">"ease, easy"</span> or{" "}
+        <span className="font-semibold text-red-700">"z, z, ease"</span>. Strings without commas (
+        <span className="font-semibold text-red-700">"z z ease"</span>), letters-only strings (
+        <span className="font-semibold text-red-700">"z, z, z"</span>), or strings with more than {SEND_MAX_ITEMS}{" "}
+        items can't be sent.
       </p>
       <p className="m-0 text-sm text-gray-600 leading-relaxed">
-        End an item with <code className="font-semibold text-gray-800">{VOICELESS_MARKER}</code> to make just that
-        one voiceless, e.g. <code className="font-semibold text-red-700">"s-, s-, miss"</code> with “English letters &amp;
-        words” plays a voiceless s twice, then the word miss — each <code className="font-semibold text-gray-800">-</code> item
-        is scored as air-only voiceless and the rest as English letters or words in one take. A{" "}
+        End a lead-in letter with <code className="font-semibold text-gray-800">{VOICELESS_MARKER}</code> to play it
+        voiceless, e.g. <code className="font-semibold text-red-700">"s-, s-, miss"</code> plays an air-only s twice,
+        then the word miss (the lead-in letters are practice only; only the word is scored). A{" "}
         <code className="font-semibold text-gray-800">-</code> inside an item is part of it:{" "}
         <code className="font-semibold text-gray-800">sờ-v</code> is a custom sound from PhonicsAnalyser's words folder
         (listed in its custom_phonemes.json), played and scored like a word.
@@ -413,7 +469,12 @@ export default function PhonicsPanel() {
         {take && !recording && (
           <>
             <audio key={take.url} src={take.url} controls className="h-8" />
-            <button onClick={score} disabled={scoring || !sendLetters.trim()} className={`${button} bg-blue-600 hover:bg-blue-700`}>
+            <button
+              onClick={score}
+              disabled={scoring || !sendLetters.trim() || !!sendProblem || !chosenTarget}
+              title={!chosenTarget ? "Choose a Target phoneme first" : undefined}
+              className={`${button} bg-blue-600 hover:bg-blue-700`}
+            >
               {scoring ? "Scoring…" : "Score it"}
             </button>
           </>
@@ -459,7 +520,6 @@ function ResultView({ result, drill }: { result: PhonicsAttemptResult; drill: Ph
       <Warnings list={result.warnings} />
 
       {drill === "single" && <SingleDetails r={result as PhonicsSingleResult} />}
-      {drill === "voiceless" && <VoicelessDetails r={result as VoicelessSingleResult} />}
       {isRepeat(drill) && <RepeatDetails r={result as PhonicsRepeatResult | WordDrillResult | VoicelessRepeatResult} />}
       {drill === "question" && <QuestionDetails r={result as QuestionDrillResult} />}
 
@@ -507,20 +567,6 @@ function SingleDetails({ r }: { r: PhonicsSingleResult }) {
   );
 }
 
-function VoicelessDetails({ r }: { r: VoicelessSingleResult }) {
-  const d = r.voiceless_diagnostics;
-  return (
-    <div className="text-gray-700">
-      Articulation {Math.round(r.articulation_score)} · voiceless purity {Math.round(r.voiceless_purity_score)} · heard /
-      {r.heard_phonemes.join(" ")}/
-      {d.throat_vibration_detected && <span className="text-red-700"> · voice in the throat</span>}
-      {d.semi_aspirated_detected && <span className="text-amber-700"> · weak puff of air</span>}
-      {d.heavy_vowel_detected && <span className="text-red-700"> · added vowel</span>}
-      {d.coaching_tip && <div className="text-blue-900">💡 {d.coaching_tip}</div>}
-    </div>
-  );
-}
-
 // A take scored with a target sound: pass or fail per word, the rest practice.
 function QuestionDetails({ r }: { r: QuestionDrillResult }) {
   const verdictClass = (o: QuestionDrillResult["occurrences"][number]) =>
@@ -528,7 +574,7 @@ function QuestionDetails({ r }: { r: QuestionDrillResult }) {
   return (
     <>
       <div className="text-gray-700">
-        Target sound /{r.target_sound}/ · {r.passed_count} of {r.counted} word{r.counted === 1 ? "" : "s"} passed · heard{" "}
+        Target phoneme /{r.target_sound}/ · {r.passed_count} of {r.counted} word{r.counted === 1 ? "" : "s"} passed · heard{" "}
         {r.detected_count} of {r.expected_count}
       </div>
       <table className="border-collapse bg-white">

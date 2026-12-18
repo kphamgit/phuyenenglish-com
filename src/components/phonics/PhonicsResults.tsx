@@ -86,7 +86,7 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
         <>
           <p className="m-0 text-sm text-gray-700">
             “{exerciseText(exercise)}” · {phonicsVoiceLabel(exercise.voice)}
-            {exercise.target_sound && <> · target sound /{exercise.target_sound}/</>} · sent{" "}
+            {exercise.target_sound && <> · target phoneme /{exercise.target_sound}/</>} · sent{" "}
             {new Date(exercise.sent_at).toLocaleTimeString()}
           </p>
           {rows.length === 0 ? (

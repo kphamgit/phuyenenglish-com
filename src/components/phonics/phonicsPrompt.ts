@@ -15,12 +15,13 @@ const isLetterOrDigraph = (item: string): boolean => /^[a-z]$/.test(item) || PHO
 // and repeat. Django's /api/phonics/send/ publishes a "phonics_prompt" message (the ws-server
 // broadcasts it); each student then fetches the sounds from /api/phonics/pronounce/.
 //
-// The dropdown sets the voicing of every item, except items ending in "-" (VOICELESS_MARKER), which
-// are voiceless whatever the dropdown says: "s-, s-, miss" with "English letters & words" plays a
-// voiceless s twice, then the word "miss". A "-" inside an item is part of it: "sờ-v" is a custom
-// sound (PhonicsAnalyser's assets/phonics/words/custom_phonemes.json and sờ-v.wav).
+// The dropdown sets the default voicing of every item, except items ending in "-" (VOICELESS_MARKER),
+// which are voiceless: "s-, s-, miss" with "Standard (letters & words)" plays a voiceless s twice,
+// then the word "miss". A "-" inside an item is part of it: "sờ-v" is a custom sound
+// (PhonicsAnalyser's assets/phonics/words/custom_phonemes.json and sờ-v.wav).
 
-export type PhonicsVoice = "voiceless" | "voiced_english" | "voiced_vietnamese";
+export type PhonicsDropdownVoice = "voiced_english" | "voiced_vietnamese";
+export type PhonicsVoice = "voiceless" | PhonicsDropdownVoice;
 
 export const VOICELESS_MARKER = "-";
 
@@ -41,26 +42,23 @@ export function sendLettersProblem(text: string): string | null {
 }
 
 // Each choice says what it plays and where the audio comes from (PhonicsAnalyser's assets/phonics/).
-export const PHONICS_VOICES: { value: PhonicsVoice; label: string; help: string }[] = [
-  {
-    value: "voiceless",
-    label: "Voiceless letters",
-    help: "Air-only sounds (p, t, k, c, ck, ch, f, ph, s, sh, th, h), from phonics/letters/voiceless/.",
-  },
+export const PHONICS_VOICES: { value: PhonicsDropdownVoice; label: string; help: string }[] = [
   {
     value: "voiced_english",
-    label: "English letters & words",
-    help: "Letter sounds from phonics/letters/voiced/ and words or custom sounds from phonics/words/, e.g. z, z, is  or  sờ-v.",
+    label: "Standard (letters & words)",
+    help: 'Voiced letters (phonics/letters/voiced/), words & custom sounds (phonics/words/, e.g. "z, z, is" or "v, v, sờ-v"), and trailing "-" for air-only voiceless letters (e.g. "s-, s-, miss").',
   },
   {
     value: "voiced_vietnamese",
-    label: "Vietnamese letters",
+    label: "Vietnamese letters only",
     help: "The Vietnamese letter recordings in phonics/letters/viet/ (e.g. t-viet.wav); letters and digraphs only.",
   },
 ];
 
 export const phonicsVoiceLabel = (voice: PhonicsVoice) =>
-  PHONICS_VOICES.find((v) => v.value === voice)?.label ?? voice;
+  voice === "voiceless"
+    ? "Voiceless letters"
+    : (PHONICS_VOICES.find((v) => v.value === voice)?.label ?? voice);
 
 // The content of a "phonics_prompt" message.
 export interface PhonicsPrompt {
@@ -102,7 +100,7 @@ export const pronounceModeFor = (voice: PhonicsVoice): PhonicsPronounceMode =>
 // `videoUrl`: a YouTube link (Django checks it and sends the students its video ID).
 export async function sendPhonicsToStudents(
   letters: string,
-  voice: PhonicsVoice,
+  voice: PhonicsDropdownVoice,
   showLetters = false,
   videoUrl = "",
   targetSound = "",

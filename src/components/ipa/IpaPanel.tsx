@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRecorder } from "../shadowing/useRecorder";
 import IpaResults from "./IpaResults";
+import IpaScoringNote from "./IpaScoringNote";
+import IpaSyllablesNote from "./IpaSyllablesNote";
 import IpaSaveTest from "./IpaSaveTest";
 import {
   fetchIpaConfig,
@@ -14,21 +16,24 @@ import {
   type IpaPreviewResponse,
 } from "./ipaClient";
 
-// Common standard IPA symbols that aren't on a regular keyboard (your custom twists from
-// assets/ipa/aliases.json are loaded dynamically and shown in their own row above these!).
+// Standard US English IPA symbols that aren't on a regular keyboard (if aliases.json is re-enabled
+// in PhonicsAnalyser, custom twists load dynamically and appear in their own row above these).
 const STANDARD_IPA_SYMBOLS = [
-  "ɪ", "ɛ", "ɑː", "ɔː", "ʊ", "uː", "ɜː", "ɔɪ", "θ", "ð", "ʒ", "dʒ", "ˈ", "ː", ".",
+  "iː", "ɪ", "ɛ", "æ", "ɑː", "ɔː", "ʊ", "uː", "ʌ", "ə", "ɚ", "ɜː",
+  "eɪ", "aɪ", "oʊ", "aʊ", "ɔɪ",
+  "θ", "ð", "ʃ", "ʒ", "tʃ", "dʒ", "ŋ", "ɡ", "ɹ",
+  "ˈ", "ː", ".",
 ];
 
 const QUICK_PRESETS = [
-  "ee",
-  "shɪp, sheep",
-  "nei-shần",
-  "ờ-baot",
-  "tee-tchờr",
-  "baɪ",
-  "gôu",
-  "pleez, pleez, ˈpleez-ɪng",
+  "iː",
+  "ʃɪp, ʃiːp",
+  "iː, iː, iːz",
+  "nˈeɪ-ʃən",
+  "ə-bˈaʊt",
+  "tˈiː-tʃɚ",
+  "wˈɑːtʃɪz",
+  "pliːz, pliːz, ˈpliːz-ɪŋ",
 ];
 
 const errorText = (err: unknown, what: string) => {
@@ -50,9 +55,13 @@ interface TargetSoundChoice {
 }
 
 // Each sound of the previewed items once, in order of appearance, with the items that have it.
+// When multi-phoneme words are present (e.g. "sh, sh, nei-shần"), suggest only sounds from the
+// words because single lead-in symbols are practice-only when a target sound is selected.
 function targetSoundChoices(items: IpaPreviewResponse["items"]): TargetSoundChoice[] {
+  const hasWords = items.some((it) => it.phonemes.length > 1);
+  const sourceItems = hasWords ? items.filter((it) => it.phonemes.length > 1) : items;
   const byIpa = new Map<string, TargetSoundChoice>();
-  for (const it of items) {
+  for (const it of sourceItems) {
     for (const ph of it.phonemes) {
       const choice = byIpa.get(ph) ?? { ipa: ph, hint: it.hints.find((h) => h.ipa === ph)?.hint ?? null, items: [] };
       if (!choice.items.includes(it.display_text)) choice.items.push(it.display_text);
@@ -63,7 +72,7 @@ function targetSoundChoices(items: IpaPreviewResponse["items"]): TargetSoundChoi
 }
 
 export default function IpaPanel() {
-  const [target, setTarget] = useState("nei-shần");
+  const [target, setTarget] = useState("nˈeɪ-ʃən");
   const [config, setConfig] = useState<IpaConfigResponse | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
   const [preview, setPreview] = useState<IpaPreviewResponse | null>(null);
@@ -232,7 +241,7 @@ export default function IpaPanel() {
       setSentId(sent.ipa_id);
       setSendMessage({
         ok: true,
-        text: `Sent /${sent.items.join(", ")}/${sent.target_sound ? `, target sound /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
+        text: `Sent /${sent.items.join(", ")}/${sent.target_sound ? `, target phoneme /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
       });
     } catch (err) {
       setSendMessage({ ok: false, text: errorText(err, "Sending") });
@@ -269,7 +278,8 @@ export default function IpaPanel() {
         <div className="flex items-center gap-2 text-xs">
           {config ? (
             <span className="text-violet-700">
-              {customAliasEntries.length} custom aliases · {config.available_clips.length} clip(s) in assets/ipa/
+              {customAliasEntries.length > 0 ? `${customAliasEntries.length} custom aliases · ` : ""}
+              {config.available_clips.length} clip(s) in assets/ipa/
             </span>
           ) : configError ? (
             <span className="text-red-700">{configError}</span>
@@ -277,7 +287,7 @@ export default function IpaPanel() {
             <span className="text-gray-500">Loading IPA config…</span>
           )}
           <button onClick={reloadConfig} className="underline text-gray-600 hover:text-gray-900">
-            Reload aliases/clips
+            {customAliasEntries.length > 0 ? "Reload aliases/clips" : "Reload clips"}
           </button>
         </div>
       </div>
@@ -344,7 +354,7 @@ export default function IpaPanel() {
             setTarget(e.target.value);
             setPreview(null);
           }}
-          placeholder="e.g. neɪshần  or  shɪp, sheep  or  ee"
+          placeholder="e.g. nˈeɪ-ʃən  or  ʃɪp, ʃiːp  or  iː"
           aria-label="IPA target sound or word sequence"
           className={`${inputCls} w-72 font-mono`}
         />
@@ -407,14 +417,15 @@ export default function IpaPanel() {
 
       <div className="flex flex-col gap-1">
         <label className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
-          <b className="text-red-700">Target sound</b>
+          <b className="text-red-700">Target phoneme</b>
+          <span className="text-xs text-gray-500">(optional)</span>
           <input
             value={targetSound}
             onChange={(e) => { setTargetSound(e.target.value); setResult(null); }}
             list="ipa-target-sounds"
-            placeholder="e.g. z (empty = judge every sound)"
-            aria-label="Target sound"
-            className={`${inputCls} w-64 font-mono`}
+            placeholder="e.g. z, ʃ, iː, ɪ, tʃ, θ, ð (optional)"
+            aria-label="Target phoneme (optional)"
+            className={`${inputCls} w-72 font-mono`}
           />
           <datalist id="ipa-target-sounds">
             {soundChoices.map((c) => (
@@ -442,27 +453,63 @@ export default function IpaPanel() {
         <p className="m-0 text-sm text-gray-600 leading-relaxed">
           {chosenTarget ? (
             <>
-              Only /{chosenTarget}/{chosenChoice?.hint ? ` (${chosenChoice.hint})` : ""} is judged: each item's score is
-              that sound's score, and the rest of the item isn't judged. Items without /{chosenTarget}/ are practice:
-              scored, but left out of the overall score.
+              Only <b>multi-phoneme IPA items</b> (2+ phonemes, e.g. <span className="font-semibold text-red-700">"iːz"</span>,{" "}
+              <span className="font-semibold text-red-700">"nˈeɪ-ʃən"</span>) containing <b>/{chosenTarget}/</b>
+              {chosenChoice?.hint ? ` (${chosenChoice.hint})` : ""} are scored (by that sound alone; the rest of the
+              item isn't judged).{" "}
+              <b>
+                Single IPA symbols (1 phoneme, e.g. <span className="text-red-700">"ʃ, ʃ"</span> in{" "}
+                <span className="text-red-700">"ʃ, ʃ, nˈeɪ-ʃən"</span> or{" "}
+                <span className="text-red-700">"iː, iː"</span> in{" "}
+                <span className="text-red-700">"iː, iː, iːz"</span>) are practice only and won't get scored
+              </b>
+              , and multi-phoneme items without /{chosenTarget}/ are practice only too.
             </>
           ) : (
             <>
-              Type a sound (a vowel or a consonant, as IPA, e.g. <code className="font-semibold text-gray-800">z</code>,{" "}
-              <code className="font-semibold text-gray-800">iː</code>, <code className="font-semibold text-gray-800">tʃ</code>)
-              to judge only that sound; the box suggests the sounds of your items. Empty: every sound of each item is judged.
+              <b>Optional:</b> leave empty to judge every sound in every item, or pick a canonical IPA vowel or
+              consonant — e.g. vowels <code className="font-semibold text-gray-800">iː</code>,{" "}
+              <code className="font-semibold text-gray-800">ɪ</code>,{" "}
+              <code className="font-semibold text-gray-800">æ</code>,{" "}
+              <code className="font-semibold text-gray-800">eɪ</code>,{" "}
+              <code className="font-semibold text-gray-800">oʊ</code>,{" "}
+              <code className="font-semibold text-gray-800">ɚ</code> or consonants{" "}
+              <code className="font-semibold text-gray-800">z</code>,{" "}
+              <code className="font-semibold text-gray-800">ʃ</code>,{" "}
+              <code className="font-semibold text-gray-800">tʃ</code>,{" "}
+              <code className="font-semibold text-gray-800">θ</code>,{" "}
+              <code className="font-semibold text-gray-800">ð</code>,{" "}
+              <code className="font-semibold text-gray-800">ŋ</code> (the box suggests the IPA symbols in your items).{" "}
+              <b>
+                When a target phoneme is selected, single IPA symbols (1 phoneme) appearing alongside multi-phoneme items
+                (2+ phonemes — phonetic combinations like{" "}
+                <span className="text-red-700">"iːz"</span>,{" "}
+                <span className="text-red-700">"iːp"</span>, or{" "}
+                <span className="text-red-700">"nˈeɪ-ʃən"</span>, which don't need to be real English words) are
+                practice only and won't get scored (e.g.{" "}
+                <span className="text-red-700">"ʃ, ʃ, nˈeɪ-ʃən"</span>,{" "}
+                <span className="text-red-700">"iː, iː, iːp"</span>,{" "}
+                <span className="text-red-700">"iː, iː, iːz"</span>) — only the multi-phoneme items containing the
+                target phoneme are scored.
+              </b>
             </>
           )}
         </p>
       </div>
 
       <p className="m-0 text-sm text-gray-600 leading-relaxed">
-        Tip: Separate multiple sounds/words with commas (e.g. <code className="font-semibold text-gray-800">shɪp, sheep</code>).
-        Use Vietnamese huyền (<code className="font-semibold text-gray-800">ầ, ờ, ờr</code>) for light unstressed syllables
-        (e.g. <code className="font-semibold text-gray-800">neɪshần</code>, <code className="font-semibold text-gray-800">ờbaot</code>)
-        or <code className="font-semibold text-gray-800">ˈ</code> before a stressed vowel. Add new shorthands anytime in{" "}
-        <code className="font-semibold text-gray-800">assets/ipa/aliases.json</code> and click <em>Reload aliases/clips</em>.
+        Tip: Use standard US English IPA symbols (click buttons above to insert). Separate multiple items with commas
+        (e.g. <code className="font-semibold text-gray-800">ʃɪp, ʃiːp</code> or{" "}
+        <code className="font-semibold text-gray-800">iː, iː, iːz</code>), and use{" "}
+        <code className="font-semibold text-gray-800">-</code> for visual syllable breaks (e.g.{" "}
+        <code className="font-semibold text-gray-800">nˈeɪ-ʃən</code>). Stress marks{" "}
+        <code className="font-semibold text-gray-800">ˈ</code> and{" "}
+        <code className="font-semibold text-gray-800">ˌ</code> are accepted cleanly for pasted dictionary IPA and model
+        audio playback, but <b>IPA Training scores phonemes only</b> (use <b>Shadowing</b> for word stress and melody).
       </p>
+
+      <IpaSyllablesNote />
+      <IpaScoringNote />
 
       {/* Preview breakdown */}
       {preview && (
@@ -470,11 +517,6 @@ export default function IpaPanel() {
           {preview.items.map((it, idx) => (
             <div key={idx} className="mb-1 last:mb-0">
               <strong>{it.display_text}</strong> → <span className="font-mono text-indigo-900">/{it.phonemes.join(" ")}/</span>
-              {it.syllable_count >= 2 && it.stressed_syllable_index != null && (
-                <span className="ml-2 text-xs text-indigo-700">
-                  (stress: syllable {it.stressed_syllable_index + 1} of {it.syllable_count})
-                </span>
-              )}
             </div>
           ))}
         </div>
@@ -538,7 +580,7 @@ export default function IpaPanel() {
                   <th className={cell}>Canonical</th>
                   <th className={cell}>Score</th>
                   <th className={cell}>Heard</th>
-                  <th className={cell}>Stress / Notes</th>
+                  <th className={cell}>Notes</th>
                 </tr>
               </thead>
               <tbody>
@@ -551,14 +593,7 @@ export default function IpaPanel() {
                       {o.counts === false && <span className="text-gray-500"> · practice</span>}
                     </td>
                     <td className={`${cell} font-mono`}>/{o.heard_phonemes.join(" ")}/</td>
-                    <td className={cell}>
-                      {o.stress_diagnostics && (
-                        <span className={o.stress_diagnostics.stress_correct ? "text-green-700 mr-2" : "text-red-700 mr-2"}>
-                          stress {o.stress_diagnostics.stress_correct ? "ok" : "off"} ({Math.round(o.stress_diagnostics.stress_score)})
-                        </span>
-                      )}
-                      {o.feedback.join(" ")}
-                    </td>
+                    <td className={cell}>{o.feedback.join(" ")}</td>
                   </tr>
                 ))}
               </tbody>

@@ -57,7 +57,7 @@ export default function IpaResults({ ipaId }: { ipaId?: string }) {
       ) : (
         <>
           <p className="m-0 text-sm text-gray-700">
-            /{exercise.items.join(", ")}/{exercise.target_sound && <> · target sound /{exercise.target_sound}/</>} · sent {new Date(exercise.sent_at).toLocaleTimeString()}
+            /{exercise.items.join(", ")}/{exercise.target_sound && <> · target phoneme /{exercise.target_sound}/</>} · sent {new Date(exercise.sent_at).toLocaleTimeString()}
           </p>
           {rows.length === 0 ? (
             <p className="m-0 text-sm text-gray-600">No student has submitted yet.</p>
