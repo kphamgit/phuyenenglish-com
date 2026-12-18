@@ -1,6 +1,7 @@
 import { useImperativeHandle, useState } from 'react'
 import { AzureButton} from '../shared/AzureButton';
 import { type ChildRef } from '../TakeQuiz';
+import { buttonSelectChoices } from './buttonSelectChoices';
 
 interface Props {
     content: string | undefined;
@@ -9,7 +10,7 @@ interface Props {
 
 export const ButtonSelect = ( props: Props, ) => {
   const [answer, setAnswer] = useState<string | undefined>()
-  const labels = props.content?.split('/')
+  const labels = props.content === undefined ? undefined : buttonSelectChoices(props.content)
 
   const getAnswer = () => {
     return answer

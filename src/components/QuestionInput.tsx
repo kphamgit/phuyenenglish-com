@@ -13,6 +13,7 @@ import SentenceScramble from './questions/SentenceScramble';
 import WritingQuestion from './questions/WritingQuestion';
 import ShadowingQuestion from './questions/ShadowingQuestion';
 import PhonicsQuestion from './questions/PhonicsQuestion';
+import { IpaClozeInputs } from './questions/IpaClozeInputs';
 
 interface QuestionInputProps {
   question: QuestionProps;
@@ -66,6 +67,8 @@ export default function QuestionInput({ question, ref, submitted }: QuestionInpu
       return <WritingQuestion content={content} ref={ref} />;
     case 15:
       return <PhonicsQuestion question={question} ref={ref} />;
+    case 16: // IPA Cloze: the student types IPA, slashes included, into the blanks
+      return <IpaClozeInputs content={content} buttons={question.scoring_options?.ipa_buttons} ref={ref} />;
     default:
       return null;
   }

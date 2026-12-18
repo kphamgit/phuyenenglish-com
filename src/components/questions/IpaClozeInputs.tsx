@@ -1,0 +1,93 @@
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { type ChildRef } from '../TakeQuiz';
+import { IPA_CLOZE_SEPARATOR, fetchIpaSymbolButtons, ipaClozeParts } from './ipaCloze';
+
+// An IPA Cloze question (format 16): the content with a box for each blank, where the student types
+// the sounds in shorthand, slashes included (/pees/). The answer is the boxes joined with "|" (see ipaCloze.ts).
+// Above them, a button for each symbol or shorthand the teacher chose for the question
+// (scoring_options.ipa_buttons, e.g. ɪ, ee, sh; for a question saved before that choice existed, all of
+// them): it types its text where the cursor is, in the box last used (the first box before any is used).
+
+interface Props {
+  content: string | undefined;
+  buttons?: unknown;  // the question's scoring_options.ipa_buttons
+}
+
+export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: chosen }, ref) => {
+  const parts = useMemo(() => ipaClozeParts(content ?? ''), [content])
+  const blankCount = parts.filter((p) => p.type === 'blank').length
+  const [values, setValues] = useState<string[]>([])
+  const chosenButtons = Array.isArray(chosen) ? chosen.filter((b): b is string => typeof b === 'string') : null
+  const [all, setAll] = useState<{ buttons: string[]; ipa: Record<string, string> }>({ buttons: [], ipa: {} })
+  const buttons = chosenButtons ?? all.buttons
+  const inputs = useRef<(HTMLInputElement | null)[]>([])
+  const lastBlank = useRef(0)
+
+  useEffect(() => {  // all the buttons (for an old question) and the IPA hints
+    let live = true
+    fetchIpaSymbolButtons().then((b) => { if (live) setAll(b) })
+    return () => { live = false }
+  }, [])
+
+  useImperativeHandle(ref, () => ({
+    getAnswer: () => Array.from({ length: blankCount }, (_, i) => (values[i] ?? '').trim()).join(IPA_CLOZE_SEPARATOR),
+  }), [blankCount, values])
+
+  const setValue = (index: number, value: string) =>
+    setValues((old) => {
+      const next = [...old]
+      next[index] = value.split(IPA_CLOZE_SEPARATOR).join('') // "|" separates the answers
+      return next
+    })
+
+  const insert = (symbol: string) => {
+    const index = lastBlank.current
+    const input = inputs.current[index]
+    const value = values[index] ?? ''
+    const start = input?.selectionStart ?? value.length
+    const end = input?.selectionEnd ?? value.length
+    setValue(index, value.slice(0, start) + symbol + value.slice(end))
+    requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(start + symbol.length, start + symbol.length)
+    })
+  }
+
+  return (
+    <div>
+    {buttons.length > 0 && blankCount > 0 && (
+      <div className='flex flex-wrap items-center justify-center gap-1 mb-2 text-sm text-gray-600'>
+        Type:
+        {buttons.map((b) => (
+          <button key={b} type='button' title={all.ipa[b] && all.ipa[b] !== b ? `${b} = ${all.ipa[b]}` : `Type ${b}`}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => insert(b)}
+            className='px-2 py-0.5 rounded border border-gray-400 bg-white text-gray-900 text-lg leading-none hover:bg-amber-100'>
+            {b}
+          </button>
+        ))}
+      </div>
+    )}
+    <div className='text-xl leading-loose whitespace-pre-wrap text-center'>
+      {parts.map((part, i) => part.type === 'text'
+        ? <span key={i}>{part.text}</span>
+        : (
+          <input
+            key={i}
+            ref={(el) => { inputs.current[part.index] = el }}
+            onFocus={() => { lastBlank.current = part.index }}
+            type='text'
+            value={values[part.index] ?? ''}
+            onChange={(e) => setValue(part.index, e.target.value)}
+            aria-label={`Blank ${part.index + 1}`}
+            autoCapitalize='off'
+            autoCorrect='off'
+            autoComplete='off'
+            spellCheck={false}
+            size={Math.max(6, part.answer.length + 2)}
+            className='mx-1 px-1 border-b-2 border-amber-600 bg-amber-50 text-center'
+          />
+        ))}
+    </div>
+    </div>
+  )
+})

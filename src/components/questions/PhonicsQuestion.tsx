@@ -4,6 +4,7 @@ import type { ChildRef } from '../TakeQuiz';
 import type { PhonicsQuestionTake, QuestionProps } from '../shared/types';
 import { loadPhonicsItems, parsePhonicsString, playPhonicsItems } from '../phonics/phonicsPlayer';
 import { useRecorder } from '../shadowing/useRecorder';
+import RecordButton from './RecordButton';
 
 // A Phonics question (format 15): the student says the letters and words of the content ("z, z, is")
 // and checks the take. Django (/api/phonics/assess_question/) has PhonicsAnalyser score it, pass or
@@ -106,7 +107,7 @@ export default function PhonicsQuestion({ question, ref }: { question: QuestionP
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold">
+      <p className="text-center text-xs uppercase tracking-wide text-teal-700 font-semibold">
         {listenFirst ? 'Listen, then say each one' : 'Say each one'}
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3">
@@ -130,36 +131,27 @@ export default function PhonicsQuestion({ question, ref }: { question: QuestionP
       {items.some((it) => it.voice === 'voiceless') && (
         <p className="text-center text-sm text-gray-600">“-” means: only air, no voice.</p>
       )}
-      {playError && <p className="text-red-600" role="alert">⚠️ The sounds couldn’t be played. Please try again.</p>}
+      {playError && <p className="text-center text-red-600" role="alert">⚠️ The sounds couldn’t be played. Please try again.</p>}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={record}
-          disabled={recording || converting || checking || playing !== 'idle'}
-          className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
-        >
-          {take ? 'Record again' : 'Record'}
-        </button>
-        <button
-          type="button"
-          onClick={stop}
-          disabled={!recording}
-          className="px-4 py-2 rounded-md bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50"
-        >
-          Stop
-        </button>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+        <RecordButton
+          recording={recording}
+          canStart={!(converting || checking || playing !== 'idle')}
+          hasTake={!!take}
+          onStart={record}
+          onStop={stop}
+        />
         {recording && (
           <span className="flex items-center gap-2 text-sm text-red-600" role="status">
             <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-            Recording… say each one with a short pause between, then click Stop.
+            Recording… say each one with a short pause between, then click the button again to stop.
           </span>
         )}
         {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
       </div>
 
       {take && !recording && (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <label className="flex items-center gap-3 text-sm text-gray-700">
             Your recording
             <audio key={take.url} src={take.url} controls />
@@ -177,7 +169,7 @@ export default function PhonicsQuestion({ question, ref }: { question: QuestionP
         </div>
       )}
 
-      {error && <p className="text-red-600" role="alert">⚠️ {error}</p>}
+      {error && <p className="text-center text-red-600" role="alert">⚠️ {error}</p>}
 
       {result && (
         <>

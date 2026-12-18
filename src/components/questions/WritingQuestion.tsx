@@ -26,7 +26,7 @@ export default function WritingQuestion({ content, ref }: WritingQuestionProps) 
     <textarea
       // Explicit width: the quiz pages center their content with flexbox, so the wrapper shrinks to
       // fit and `w-full` alone stays narrow. Up to 48rem wide, never wider than the screen.
-      className="w-[min(48rem,calc(100vw-3rem))] min-h-48 p-3 text-lg text-black bg-white border-2 border-gray-300 rounded-md resize-y focus:border-indigo-500 focus:outline-none"
+      className="block mx-auto w-[min(48rem,calc(100vw-3rem))] min-h-48 p-3 text-lg text-black bg-white border-2 border-gray-300 rounded-md resize-y focus:border-indigo-500 focus:outline-none"
       aria-label="Your writing"
       spellCheck={false}
       value={text}

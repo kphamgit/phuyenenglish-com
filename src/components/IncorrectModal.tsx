@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import ClozeExplanation from "./explanations/ClozeExplanation";
+import IpaClozeExplanation from "./explanations/IpaClozeExplanation";
 import ClozeGrammarCheck from "./explanations/ClozeGrammarCheck";
 import Explanation from "./explanations/Explanation";
 import {type QuestionAttemptAssesmentResultsProps} from "./shared/types"
@@ -77,6 +78,7 @@ function IncorrectModal({ parentCallback, format, answer_key, content, explanati
             {format === 10 && <DropDown content={content} processQuestionResults={processQuestionResults} />}
             {format === 12 && <SentenceScramble content={content} processQuestionResults={processQuestionResults} />}
             {format === 13 && <WritingExplanation answer_key={answer_key} />}
+            {format === 16 && <IpaClozeExplanation content={content} processQuestionResults={processQuestionResults} />}
             {(format === 9 || format === 14) && processQuestionResults?.shadowing_results && (
               <p className="my-3">
                 Your {processQuestionResults.shadowing_results.basis === 'melody' ? 'melody' : 'overall score'}:{' '}
