@@ -39,6 +39,7 @@ import StudentIpa from "../components/ipa/StudentIpa";
 import type { IpaPrompt } from "../components/ipa/ipaClient";
 import { playWord } from "../components/shared/wordAudio";
 import { PlayButton } from "../components/shadowing/PlayButton";
+import PlaygroundRecorder from "../components/PlaygroundRecorder";
 
 type HomeTab = "playground" | "quizzes";
 
@@ -582,7 +583,7 @@ function HomeStudent() {
                     {/* Playground: the teacher's live activities (image, video, text, Shadowing,
                         phonics, IPA). They arrive in any tab; while the student is on Quizzes they wait
                         here, and a toast and the tab's badge say so. */}
-                    <div role="tabpanel" aria-label="Playground" hidden={homeTab !== "playground"} className="bg-cyan-200 px-10 py-6 min-h-[50vh]">
+                    <div role="tabpanel" aria-label="Playground" hidden={homeTab !== "playground"} className={`bg-cyan-200 px-10 py-6 min-h-[75vh] ${homeTab === "playground" ? "flex flex-col" : "hidden"}`}>
                         <p className="text-2xl font-bold text-cyan-900">Play Ground</p>
                         {!showingActivity && (
                             <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, audio, messages, shadowing, phonics, IPA) appears here.</p>
@@ -655,6 +656,11 @@ function HomeStudent() {
                             prompt={ipaPrompt}
                             hidden={activeKind !== "ipa"}
                         />
+                        {/* The student's microphone, pinned to the bottom of Playground (mt-auto, in the
+                            panel's column): a recording goes to the teacher's Playground tab. */}
+                        <div className="mt-auto border-t border-cyan-400 pt-2">
+                            <PlaygroundRecorder />
+                        </div>
                     </div>
                     {/* The units and quizzes pages; kept mounted (hidden) on Playground. */}
                     <div hidden={homeTab !== "quizzes"}>

@@ -1,5 +1,5 @@
 
-import { useEffect, useImperativeHandle, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import ChatBody from './ChatBody';
 import { useWebSocket } from '../context/WebSocketContext';
 import { useSelector } from 'react-redux';
@@ -32,6 +32,14 @@ export interface ChatProps {
     user_name: string;
   }
 
+// The chips above the message box, for typing sounds in a message.
+const IPA_CHIPS = [
+  { symbol: 'ɪ', title: 'Type ɪ (the short i sound, as in "miss")' },
+  { symbol: 'ee', title: 'Type ee (the long ee sound, as in "see")' },
+  { symbol: 'tch', title: 'Type tch (as in "watch")' },
+  { symbol: 'sh', title: 'Type sh (as in "she")' },
+];
+
     export const ChatPage = ({ ref, chat, onClose }: ChatPageProps) => {
 
     const [incomingMessages, setIncomingMessages] = useState<ChatProps[]>([]);
@@ -42,6 +50,19 @@ export interface ChatProps {
     const [isChatOpen, setIsChatOpen] = useState(true);
 
     const [outgoingMessage, setOutgoingMessage] = useState<string>('');
+    const composerRef = useRef<HTMLTextAreaElement>(null);
+
+    // An IPA chip types its symbol where the cursor is in the message box.
+    const insertSymbol = (symbol: string) => {
+      const box = composerRef.current;
+      const start = box?.selectionStart ?? outgoingMessage.length;
+      const end = box?.selectionEnd ?? outgoingMessage.length;
+      setOutgoingMessage(outgoingMessage.slice(0, start) + symbol + outgoingMessage.slice(end));
+      requestAnimationFrame(() => {
+        box?.focus();
+        box?.setSelectionRange(start + symbol.length, start + symbol.length);
+      });
+    };
 
     // Inline error shown under the composer when a student tries to send non-English text.
 
@@ -211,7 +232,23 @@ export interface ChatProps {
 
               {/* Composer: textarea + buttons */}
               <div className="p-2 border-t border-gray-300 bg-gray-100">
+                {/* IPA chips: type the symbol where the cursor is. */}
+                <div className="flex items-center gap-1 mb-1">
+                  {IPA_CHIPS.map(({ symbol, title }) => (
+                    <button
+                      key={symbol}
+                      type="button"
+                      title={title}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => insertSymbol(symbol)}
+                      className="px-2 py-0 rounded-md border border-sky-300 bg-sky-100 text-sm text-gray-900 hover:bg-sky-200"
+                    >
+                      {symbol}
+                    </button>
+                  ))}
+                </div>
                 <textarea
+                  ref={composerRef}
                   className="w-full bg-gray-200 text-black p-2 rounded-md text-sm resize-none"
                   rows={isStudent ? 2 : 3}
                   placeholder="Type your message…"

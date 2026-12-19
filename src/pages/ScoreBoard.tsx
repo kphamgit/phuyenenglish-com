@@ -172,8 +172,6 @@ interface ScoreBoardProps {
                 live_total_score: undefined,
                 live_question_number: undefined,
                 live_user_answer: undefined,
-                recording_received: undefined,
-                recording_presigned_url: undefined,
             })));
         }
       }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "../styles/Home.css"
 
 import { Outlet, useNavigate } from "react-router-dom";
@@ -16,8 +16,9 @@ import Shadowing from "../components/Shadowing";
 import PhonicsPanel from "../components/phonics/PhonicsPanel";
 import ComparePhonicsIpa from "../components/phonics/ComparePhonicsIpa";
 import IpaPanel from "../components/ipa/IpaPanel";
+import TeacherPlayground from "../components/TeacherPlayground";
 
-type TeacherTab = "control" | "navbar" | "utils" | "shadowing" | "phonics" | "ipa" | "compare_phonics_ipa";
+type TeacherTab = "control" | "playground" | "navbar" | "utils" | "shadowing" | "phonics" | "ipa" | "compare_phonics_ipa";
 
 function HomeTeacher() {
 
@@ -25,6 +26,10 @@ function HomeTeacher() {
     const [activeTab, setActiveTab] = useState<TeacherTab>("control");
     const navigate = useNavigate();
     const [levels, setLevels] = useState<LevelProps[]>([]);
+    // Students' recordings that arrived while the Playground tab wasn't open (the tab's badge).
+    const [newVoices, setNewVoices] = useState(0);
+    if (activeTab === "playground" && newVoices > 0) setNewVoices(0);
+    const noteNewVoice = useCallback(() => setNewVoices((n) => n + 1), []);
 
     useEffect(() => {
         api.get("/api/levels/")
@@ -54,6 +59,14 @@ function HomeTeacher() {
                         onClick={() => { setActiveTab("control"); navigate("/"); }}
                     >
                         Control Panel
+                    </button>
+                    <button className={tabClass("playground")} onClick={() => setActiveTab("playground")}>
+                        Playground
+                        {newVoices > 0 && (
+                            <span className="ml-1 rounded-full bg-red-600 px-1.5 text-xs text-white" aria-label={`${newVoices} new recordings`}>
+                                {newVoices}
+                            </span>
+                        )}
                     </button>
                     <button className={tabClass("navbar")} onClick={() => setActiveTab("navbar")}>
                         Navbar
@@ -96,6 +109,10 @@ function HomeTeacher() {
                 ) : activeTab === "compare_phonics_ipa" ? (
                     <ComparePhonicsIpa />
                 ) : null}
+                {/* Kept mounted (only hidden) so students' recordings arriving meanwhile aren't missed. */}
+                <div className={activeTab === "playground" ? "" : "hidden"}>
+                    <TeacherPlayground onNew={noteNewVoice} />
+                </div>
                 {/* Kept mounted (only hidden) so a sentence, its reference audio and test recordings
                     survive switching tabs. */}
                 <div className={activeTab === "shadowing" ? "mt-[30px]" : "hidden"}>

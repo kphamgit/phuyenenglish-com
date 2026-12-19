@@ -79,7 +79,7 @@ interface BaseWebSocketMessageProps {
   "live_quiz_id_and_live_question_number" |
   "student_acknowleged_live_question_number" |
   "live_question_retrieved" | 
-  "recording_received" |
+  "playground_voice" |
   "force_logout" |
   "student_acknowleged_live_quiz_id" |
   "disconnect_user" |

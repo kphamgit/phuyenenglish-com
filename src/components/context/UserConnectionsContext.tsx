@@ -7,8 +7,6 @@ export type UserRowProps = {
   live_total_score?: number;
   live_question_number?: number;
   live_user_answer?: string;
-  recording_received?: boolean;
-  recording_presigned_url?: string;
 };
 
 // The group key (Django api/live_groups.py) of the users who have no group; a group's is its id.

@@ -49,16 +49,3 @@ function MessageController() {
 }
 
 export default MessageController
-
-/*
-   { user.recording_received && 
-                                    <span className='ml-2 text-sm text-green-700'>(Recording Received)
-                                    <audio controls className='ml-2'>
-                                        <source src={user.recording_presigned_url} type="audio/webm" />
-                                        Your browser does not support the audio element.
-                                    </audio>
-                                    </span>
-                                }
-*/
-
-
