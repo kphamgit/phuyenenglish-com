@@ -27,7 +27,17 @@ interface QuestionInputProps {
  * The caller supplies a `key` (e.g. the question-attempt id) when it wants a fresh
  * input per question.
  */
-export default function QuestionInput({ question, ref, submitted }: QuestionInputProps) {
+// Every question type is centred: its input shrinks to its own width and sits in the middle (a
+// full-width one, like Button Cloze's card, is unaffected). Used by all the quiz pages.
+export default function QuestionInput(props: QuestionInputProps) {
+  return (
+    <div className="flex flex-col items-center w-full">
+      <QuestionInputForFormat {...props} />
+    </div>
+  );
+}
+
+function QuestionInputForFormat({ question, ref, submitted }: QuestionInputProps) {
   const content = question.content;
   const content_language = question.content_language ?? 'en';
 

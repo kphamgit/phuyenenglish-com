@@ -8,9 +8,9 @@ interface Props {
     ref: React.Ref<ChildRef>;
   }
 
-export const ButtonSelect = ( props: Props, ) => {
+export const ButtonSelect = ({ content, ref }: Props) => {
   const [answer, setAnswer] = useState<string | undefined>()
-  const labels = props.content === undefined ? undefined : buttonSelectChoices(props.content)
+  const labels = content === undefined ? undefined : buttonSelectChoices(content)
 
   const getAnswer = () => {
     return answer
@@ -20,7 +20,7 @@ export const ButtonSelect = ( props: Props, ) => {
     setAnswer(selected_text)
 
   }
-  useImperativeHandle(props.ref, () => ({
+  useImperativeHandle(ref, () => ({
     getAnswer,
   }));
 
@@ -28,7 +28,8 @@ export const ButtonSelect = ( props: Props, ) => {
     <>
       <ul className='flex flex-row gap-3'>
         {labels?.map((label, index) =>
-          <AzureButton key={index} button_text={label} parentFunc={handleClick} />
+          <AzureButton key={index} button_text={label} parentFunc={handleClick}
+            selected={answer === label} dimmed={answer !== undefined && answer !== label} />
         )}
       </ul>
     </>

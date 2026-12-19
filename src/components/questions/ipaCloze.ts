@@ -2,11 +2,14 @@ import api from '../../api';
 
 // IPA Cloze questions (format 16): the student types a word's sounds in shorthand, slashes included
 // ("piːs" is /pees/; the list is Django's api/ipa_aliases.json). The content marks each blank with
-// its answer in square brackets: "A [/pees/] of cake." A blank may list several right answers with
-// "*" ("[/pees/*/pis/]"). Django turns both the answer and the key into IPA and compares them
+// its English word and answer in square brackets, separated by "|": "I [miss | /mɪs/] my family."
+// The student sees the sentence with a box under "miss". A blank may list several right answers with
+// "*" ("[piece | /pees/*/pis/]"). Django turns both the answer and the key into IPA and compares them
 // (api/ipa_cloze.py); the answers are sent joined with "|", which can't be typed into a blank.
 
-export type IpaClozePart = { type: 'text'; text: string } | { type: 'blank'; index: number; answer: string }
+export type IpaClozePart =
+  | { type: 'text'; text: string }
+  | { type: 'blank'; index: number; word: string; answer: string }
 
 export const IPA_CLOZE_SEPARATOR = '|'
 
@@ -15,7 +18,11 @@ export function ipaClozeParts(content: string): IpaClozePart[] {
   const parts: IpaClozePart[] = []
   let index = 0
   content.split(/(\[[^[\]]*\])/).forEach((piece) => {
-    if (/^\[[^[\]]*\]$/.test(piece)) parts.push({ type: 'blank', index: index++, answer: piece.slice(1, -1).trim() })
+    if (/^\[[^[\]]*\]$/.test(piece)) {
+      const inside = piece.slice(1, -1)
+      const bar = inside.indexOf(IPA_CLOZE_SEPARATOR)
+      parts.push({ type: 'blank', index: index++, word: bar < 0 ? '' : inside.slice(0, bar).trim(), answer: inside.slice(bar + 1).trim() })  // Django won't save a blank with no "|"
+    }
     else if (piece) parts.push({ type: 'text', text: piece })
   })
   return parts

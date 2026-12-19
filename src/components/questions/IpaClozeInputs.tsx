@@ -2,8 +2,9 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { type ChildRef } from '../TakeQuiz';
 import { IPA_CLOZE_SEPARATOR, fetchIpaSymbolButtons, ipaClozeParts } from './ipaCloze';
 
-// An IPA Cloze question (format 16): the content with a box for each blank, where the student types
-// the sounds in shorthand, slashes included (/pees/). The answer is the boxes joined with "|" (see ipaCloze.ts).
+// An IPA Cloze question (format 16): the English sentence with a box under each blank's word
+// ("I [miss | /mɪs/] my family." shows "I miss my family." with a box under "miss"), where the student
+// types its sounds in shorthand, slashes included (/mɪs/). The answer is the boxes joined with "|" (see ipaCloze.ts).
 // Above them, a button for each symbol or shorthand the teacher chose for the question
 // (scoring_options.ipa_buttons, e.g. ɪ, ee, sh; for a question saved before that choice existed, all of
 // them): it types its text where the cursor is, in the box last used (the first box before any is used).
@@ -56,21 +57,21 @@ export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: c
   return (
     <div>
     {buttons.length > 0 && blankCount > 0 && (
-      <div className='flex flex-wrap items-center justify-center gap-1 mb-2 text-sm text-gray-600'>
+      <div className='flex flex-wrap items-center justify-center gap-1 mb-6 text-sm text-gray-600'>
         Type:
         {buttons.map((b) => (
           <button key={b} type='button' title={all.ipa[b] && all.ipa[b] !== b ? `${b} = ${all.ipa[b]}` : `Type ${b}`}
             onMouseDown={(e) => e.preventDefault()} onClick={() => insert(b)}
-            className='px-2 py-0.5 rounded border border-gray-400 bg-white text-gray-900 text-lg leading-none hover:bg-amber-100'>
+            className='px-2 py-0.5 rounded border border-sky-300 bg-sky-100 text-gray-900 text-lg leading-none hover:bg-sky-200'>
             {b}
           </button>
         ))}
       </div>
     )}
     <div className='text-xl leading-loose whitespace-pre-wrap text-center'>
-      {parts.map((part, i) => part.type === 'text'
-        ? <span key={i}>{part.text}</span>
-        : (
+      {parts.map((part, i) => {
+        if (part.type === 'text') return <span key={i}>{part.text}</span>
+        const box = (
           <input
             key={i}
             ref={(el) => { inputs.current[part.index] = el }}
@@ -86,7 +87,15 @@ export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: c
             size={Math.max(6, part.answer.length + 2)}
             className='mx-1 px-1 border-b-2 border-amber-600 bg-amber-50 text-center'
           />
-        ))}
+        )
+        // The word in the sentence, its box right under it (the box may be wider than the word).
+        return (
+          <span key={i} className='inline-flex flex-col items-center align-top'>
+            <span className='font-semibold text-blue-800'>{part.word}</span>
+            {box}
+          </span>
+        )
+      })}
     </div>
     </div>
   )

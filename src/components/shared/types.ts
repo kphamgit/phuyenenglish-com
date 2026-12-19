@@ -45,6 +45,7 @@ type ClozeAnswerResultsProps = {
   answer_key: string,
   score: number,
   error_flag: boolean,
+  note?: string | null,  // IPA Cloze (16): why a wrong answer couldn't be read, e.g. "i" instead of ɪ
 }
 
 export type CurrentStudentLiveQuestionNumberProps = {
