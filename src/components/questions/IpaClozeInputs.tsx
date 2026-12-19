@@ -8,13 +8,16 @@ import { IPA_CLOZE_SEPARATOR, fetchIpaSymbolButtons, ipaClozeParts } from './ipa
 // Above them, a button for each symbol or shorthand the teacher chose for the question
 // (scoring_options.ipa_buttons, e.g. ɪ, ee, sh; for a question saved before that choice existed, all of
 // them): it types its text where the cursor is, in the box last used (the first box before any is used).
+// With hideWords (the question's hide_text) the words aren't shown: only the boxes, filled in from the
+// question's audio.
 
 interface Props {
   content: string | undefined;
   buttons?: unknown;  // the question's scoring_options.ipa_buttons
+  hideWords?: boolean;  // the question's hide_text
 }
 
-export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: chosen }, ref) => {
+export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: chosen, hideWords = false }, ref) => {
   const parts = useMemo(() => ipaClozeParts(content ?? ''), [content])
   const blankCount = parts.filter((p) => p.type === 'blank').length
   const [values, setValues] = useState<string[]>([])
@@ -79,7 +82,7 @@ export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: c
             type='text'
             value={values[part.index] ?? ''}
             onChange={(e) => setValue(part.index, e.target.value)}
-            aria-label={`Blank ${part.index + 1}`}
+            aria-label={hideWords ? `Blank ${part.index + 1}: the sounds of the word you hear` : `Blank ${part.index + 1}: the sounds of "${part.word}"`}
             autoCapitalize='off'
             autoCorrect='off'
             autoComplete='off'
@@ -88,6 +91,8 @@ export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: c
             className='mx-1 px-1 border-b-2 border-amber-600 bg-amber-50 text-center'
           />
         )
+        // Hidden words: the box alone, in the word's place.
+        if (hideWords) return box
         // The word in the sentence, its box right under it (the box may be wider than the word).
         return (
           <span key={i} className='inline-flex flex-col items-center align-top'>

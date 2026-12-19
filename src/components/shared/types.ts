@@ -172,7 +172,7 @@ export interface QuestionProps {
     timeout: number,
     // The question's audio (null if none), played by QuestionAudio; a Shadowing question (format 9) is repeated after it.
     audio?: { id: number, url: string, text: string } | null,
-    hide_text?: boolean,   // format 9: hide the sentence until the student's first take
+    hide_text?: boolean,   // format 9: hide the sentence until the student's first take; format 16: hide the words (only the boxes)
     scoring_options?: Record<string, unknown> | null, // formats 9, 14 and 15: how the recording is scored (server side)
   }
 

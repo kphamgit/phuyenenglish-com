@@ -78,7 +78,8 @@ function QuestionInputForFormat({ question, ref, submitted }: QuestionInputProps
     case 15:
       return <PhonicsQuestion question={question} ref={ref} />;
     case 16: // IPA Cloze: the student types IPA, slashes included, into the blanks
-      return <IpaClozeInputs content={content} buttons={question.scoring_options?.ipa_buttons} ref={ref} />;
+      return <IpaClozeInputs content={content} buttons={question.scoring_options?.ipa_buttons}
+        hideWords={question.hide_text === true} ref={ref} />;
     default:
       return null;
   }
