@@ -12,6 +12,7 @@ import { useUserConnections } from "../components/context/UserConnectionsContext
 import ListUsers from "./ListUsers";
 import { inGroup } from "../components/shared/useGroupMembers";
 import DictionaryModal from "../components/DictionaryModal";
+import SendAudioPanel from "../components/SendAudioPanel";
 
 import { type QuizProps, type MarkedWord, type LiveTextMessage } from "../components/shared/types";
 
@@ -783,6 +784,9 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
                     </span>
                 )}
             </div>
+
+            {/* Send just an audio (generated, from the library, or a phonics recording) to students. */}
+            <SendAudioPanel websocketRef={websocketRef} name={name} groupKey={groupKey} blocked={activeLiveQuizId !== null} />
 
             {/* Paste an image (from Google, etc.) and send it to all students over the WebSocket. */}
             <div className="mt-10 bg-gray-200 p-3 rounded-md">

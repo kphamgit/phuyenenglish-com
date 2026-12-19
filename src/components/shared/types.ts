@@ -69,6 +69,7 @@ interface BaseWebSocketMessageProps {
   "chat" |
   "live_image" |
   "live_video" |
+  "live_audio" |
   "live_text" |
   "live_score" |
   "live_user_answer" |

@@ -38,14 +38,16 @@ import type { PhonicsPrompt } from "../components/phonics/phonicsPrompt";
 import StudentIpa from "../components/ipa/StudentIpa";
 import type { IpaPrompt } from "../components/ipa/ipaClient";
 import { playWord } from "../components/shared/wordAudio";
+import { PlayButton } from "../components/shadowing/PlayButton";
 
 type HomeTab = "playground" | "quizzes";
 
 // The teacher's live activities that are shown in Playground.
-type ActivityKind = "image" | "video" | "text" | "shadowing" | "phonics" | "ipa";
+type ActivityKind = "image" | "video" | "audio" | "text" | "shadowing" | "phonics" | "ipa";
 const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     image: "an image",
     video: "a video",
+    audio: "an audio to listen to",
     text: "a message",
     shadowing: "a shadowing exercise",
     phonics: "phonics sounds to listen to",
@@ -56,6 +58,7 @@ type Unseen = { kind: ActivityKind; toast: boolean };
 const CURRENT_NAMES: Record<ActivityKind, string> = {
     image: "the image",
     video: "the video",
+    audio: "the audio",
     text: "the message",
     shadowing: "your shadowing exercise",
     phonics: "the phonics sounds",
@@ -65,6 +68,7 @@ const CURRENT_NAMES: Record<ActivityKind, string> = {
 interface ActivityContent {
     image?: string;
     video?: string;
+    audio?: string;
     text?: { content: string; marked: MarkedWord[] };
     shadowing?: ShadowingPrompt;
     phonics?: PhonicsPrompt;
@@ -80,6 +84,7 @@ type Incoming = { kind: ActivityKind; content: ActivityContent };
 interface SavedLiveActivities {
     image: string | null;
     video: string | null;
+    audio: string | null;
     text: string | null;
     markedWords: MarkedWord[];
     shadowing: ShadowingPrompt | null;
@@ -90,7 +95,7 @@ interface SavedLiveActivities {
     unseen: Unseen[];
 }
 const NO_LIVE_ACTIVITIES: SavedLiveActivities = {
-    image: null, video: null, text: null, markedWords: [], shadowing: null, phonics: null, ipa: null, active: null, incoming: null, unseen: [],
+    image: null, video: null, audio: null, text: null, markedWords: [], shadowing: null, phonics: null, ipa: null, active: null, incoming: null, unseen: [],
 };
 const liveActivitiesKey = (name: string) => `live_activities:${name}`;
 
@@ -137,6 +142,8 @@ function HomeStudent() {
     const [liveImageUrl, setLiveImageUrl] = useState<string | null>(saved.image);
     // Latest YouTube url the teacher pushed to students, shown outside a live quiz.
     const [liveVideoUrl, setLiveVideoUrl] = useState<string | null>(saved.video);
+    // An audio the teacher sent (its link): Playground shows just a play button for it.
+    const [liveAudioUrl, setLiveAudioUrl] = useState<string | null>(saved.audio);
     // Latest free-form text the teacher pushed to students, shown outside a live quiz.
     const [liveTextContent, setLiveTextContent] = useState<string | null>(saved.text);
     // Card shown for immediate review when the student clicks a marked (sense-tagged) word.
@@ -204,6 +211,7 @@ function HomeStudent() {
     const showingActivity =
         (activeKind === "image" && !!liveImageUrl) ||
         (activeKind === "video" && !!liveVideoUrl) ||
+        (activeKind === "audio" && !!liveAudioUrl) ||
         (activeKind === "text" && !!liveTextContent) ||
         (activeKind === "shadowing" && !!shadowingPrompt) ||
         (activeKind === "phonics" && !!phonicsPrompt) ||
@@ -219,6 +227,7 @@ function HomeStudent() {
     const applyContent = (c: ActivityContent) => {
         if (c.image !== undefined) setLiveImageUrl(c.image);
         if (c.video !== undefined) setLiveVideoUrl(c.video);
+        if (c.audio !== undefined) setLiveAudioUrl(c.audio);
         if (c.text) {
             setLiveTextContent(c.text.content);
             setLiveTextMarkedWords(c.text.marked);
@@ -261,6 +270,7 @@ function HomeStudent() {
         saveLiveActivities(name, {
             image: liveImageUrl,
             video: liveVideoUrl,
+            audio: liveAudioUrl,
             text: liveTextContent,
             markedWords: liveTextMarkedWords,
             shadowing: shadowingPrompt,
@@ -270,7 +280,7 @@ function HomeStudent() {
             incoming,
             unseen,
         });
-    }, [name, liveImageUrl, liveVideoUrl, liveTextContent, liveTextMarkedWords, shadowingPrompt, phonicsPrompt, ipaPrompt, activeKind, incoming, unseen]);
+    }, [name, liveImageUrl, liveVideoUrl, liveAudioUrl, liveTextContent, liveTextMarkedWords, shadowingPrompt, phonicsPrompt, ipaPrompt, activeKind, incoming, unseen]);
 
     const {eventEmitter, websocketRef} = useWebSocket();
 
@@ -318,6 +328,11 @@ function HomeStudent() {
             chimeAudioRef.current?.play().catch((error) => {
                 console.error("Error playing chime sound:", error);
             });
+        }
+        else if (data.message_type === "live_audio") {
+            // Teacher pushed an audio to students: just a play button for it (the student presses Play).
+            arrive("audio", { audio: data.content });
+            chimeAudioRef.current?.play().catch(() => {});
         }
         else if (data.message_type === "live_text") {
             // Teacher pushed a text message to students; show the latest one, plus any marked words.
@@ -570,7 +585,7 @@ function HomeStudent() {
                     <div role="tabpanel" aria-label="Playground" hidden={homeTab !== "playground"} className="bg-cyan-200 px-10 py-6 min-h-[50vh]">
                         <p className="text-2xl font-bold text-cyan-900">Play Ground</p>
                         {!showingActivity && (
-                            <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, messages, shadowing, phonics, IPA) appears here.</p>
+                            <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, audio, messages, shadowing, phonics, IPA) appears here.</p>
                         )}
                         {activeKind === "image" && liveImageUrl && (
                             <div className="flex flex-col items-center my-4">
@@ -592,6 +607,21 @@ function HomeStudent() {
                                 videoUrl={liveVideoUrl}
                                 onDismiss={() => setLiveVideoUrl(null)}
                             />
+                        )}
+                        {activeKind === "audio" && liveAudioUrl && (
+                            <div className="flex flex-col items-center my-4 gap-3">
+                                <div className="bg-white border-2 border-gray-400 rounded-lg shadow-lg px-8 py-6 flex flex-col items-center gap-2">
+                                    <p className="text-gray-700">Listen</p>
+                                    {/* Keyed by the link, so a new audio starts from the beginning. */}
+                                    <PlayButton key={liveAudioUrl} src={liveAudioUrl} label="Play the audio" showTime />
+                                </div>
+                                <button
+                                    onClick={() => setLiveAudioUrl(null)}
+                                    className="px-4 py-1 rounded-md bg-gray-600 hover:bg-gray-800 text-white text-sm"
+                                >
+                                    Dismiss
+                                </button>
+                            </div>
                         )}
                         {activeKind === "text" && liveTextContent && (
                             <div className="flex flex-col items-center my-4">
