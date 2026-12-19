@@ -32,10 +32,6 @@ export interface ChatProps {
     user_name: string;
   }
 
-// Vietnamese-specific letters (đ ă ơ ư, â ê ô, and every tone-marked vowel). English never uses
-// these, so any match means the text contains Vietnamese — used to keep students chatting in English.
-const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ]/;
-
     export const ChatPage = ({ ref, chat, onClose }: ChatPageProps) => {
 
     const [incomingMessages, setIncomingMessages] = useState<ChatProps[]>([]);
@@ -48,7 +44,6 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
     const [outgoingMessage, setOutgoingMessage] = useState<string>('');
 
     // Inline error shown under the composer when a student tries to send non-English text.
-    const [langError, setLangError] = useState<string | null>(null);
 
 
     const {websocketRef, eventEmitter} = useWebSocket();
@@ -186,13 +181,6 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
     };
 
     const sendChatMessage = () => {
-      // Students must chat in English; reject typed messages containing Vietnamese characters.
-      // (The teacher is exempt.)
-      if (isStudent && VIETNAMESE_REGEX.test(outgoingMessage)) {
-        setLangError("Please chat in English only — Vietnamese isn't allowed here.");
-        return; // keep the text so the student can rewrite it
-      }
-      setLangError(null);
       sendText(outgoingMessage);
       clearComposer();
     };
@@ -228,11 +216,8 @@ const VIETNAMESE_REGEX = /[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂ�
                   rows={isStudent ? 2 : 3}
                   placeholder="Type your message…"
                   value={outgoingMessage}
-                  onChange={(e) => { setOutgoingMessage(e.target.value); if (langError) setLangError(null); }}
+                  onChange={(e) => setOutgoingMessage(e.target.value)}
                 />
-                {langError && (
-                  <p className="mt-1 text-xs text-red-600">{langError}</p>
-                )}
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <button
                     className="bg-blue-500 text-white px-3 py-1 rounded-md hover:bg-blue-600 text-sm"
