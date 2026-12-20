@@ -16,6 +16,7 @@ const Home = lazy(() => import("./pages/Home"))
 const TakeQuiz = lazy(() => import("./components/TakeQuiz"))
 const TakeVideoQuiz = lazy(() => import("./components/TakeVideoQuiz"))
 const TakeReadingQuiz = lazy(() => import("./components/TakeReadingQuiz"))
+const TakePractice = lazy(() => import("./components/TakePractice"))
 
 
 const queryClient = new QueryClient()
@@ -40,6 +41,7 @@ function App() {
           <Route path="categories/:category_id/take_quiz/:quiz_id" element={<TakeQuiz />} />
           <Route path="categories/:category_id/take_video_quiz/:quiz_id" element={<TakeVideoQuiz />} />
           <Route path="categories/:category_id/take_reading_quiz/:quiz_id" element={<TakeReadingQuiz />} />
+          <Route path="categories/:category_id/take_practice/:quiz_id" element={<TakePractice />} />
         </Route>
         <Route path="/login" element={<Login />} />
         <Route path="/logout" element={<Logout />} />

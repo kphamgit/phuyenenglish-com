@@ -211,7 +211,6 @@ useEffect(() => {
   "quiz_id": 2,
   "video_segment_id": 1,
   "question_number": 1,
-  "question_purpose": "practice",
   "content": "How [are] you?",
   "content_language": "en",
   "format": 1,

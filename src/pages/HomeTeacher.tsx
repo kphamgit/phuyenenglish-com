@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "../styles/Home.css"
 
-import { Outlet, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
-import api from "../api";
-import { type LevelProps } from "../components/Level";
 import TeacherGroupPanels from "./TeacherGroupPanels";
 //import type { WebSocketMessageProps } from "../components/shared/types";
 import { type TeacherControlRefProps } from "./TeacherControlPanel";
 import ScoreBoard from "./ScoreBoard";
-import Navbar from "../components/Navbar";
 import DictionaryLookup from "../components/DictionaryLookup";
 import TeacherUtils from "../components/TeacherUtils";
 import Shadowing from "../components/Shadowing";
@@ -18,25 +15,17 @@ import ComparePhonicsIpa from "../components/phonics/ComparePhonicsIpa";
 import IpaPanel from "../components/ipa/IpaPanel";
 import TeacherPlayground from "../components/TeacherPlayground";
 
-type TeacherTab = "control" | "playground" | "navbar" | "utils" | "shadowing" | "phonics" | "ipa" | "compare_phonics_ipa";
+type TeacherTab = "control" | "playground" | "utils" | "shadowing" | "phonics" | "ipa" | "compare_phonics_ipa";
 
 function HomeTeacher() {
 
     const teacherControlPanelRef = useRef<TeacherControlRefProps>(null);
     const [activeTab, setActiveTab] = useState<TeacherTab>("control");
     const navigate = useNavigate();
-    const [levels, setLevels] = useState<LevelProps[]>([]);
     // Students' recordings that arrived while the Playground tab wasn't open (the tab's badge).
     const [newVoices, setNewVoices] = useState(0);
     if (activeTab === "playground" && newVoices > 0) setNewVoices(0);
     const noteNewVoice = useCallback(() => setNewVoices((n) => n + 1), []);
-
-    useEffect(() => {
-        api.get("/api/levels/")
-            .then((res) => res.data)
-            .then((data) => setLevels(data as LevelProps[]))
-            .catch((err) => alert(err));
-    }, []); // fetch once on mount
 
     const tabClass = (tab: TeacherTab) =>
         `px-4 py-2 rounded-t-md font-medium ${
@@ -68,9 +57,6 @@ function HomeTeacher() {
                             </span>
                         )}
                     </button>
-                    <button className={tabClass("navbar")} onClick={() => setActiveTab("navbar")}>
-                        Navbar
-                    </button>
                     <button className={tabClass("utils")} onClick={() => setActiveTab("utils")}>
                         Utils
                     </button>
@@ -94,12 +80,6 @@ function HomeTeacher() {
                 {/* Tab content */}
                 {activeTab === "control" ? (
                     <div className="mt-[30px] *:mt-0"><TeacherGroupPanels ref={teacherControlPanelRef} /></div>
-                ) : activeTab === "navbar" ? (
-                    <>
-                        <Navbar role="teacher" levels={levels} />
-                        {/* Nested route content (e.g. Category) belongs to the Navbar browsing flow. */}
-                        <Outlet />
-                    </>
                 ) : activeTab === "utils" ? (
                     <TeacherUtils />
                 ) : activeTab === "phonics" ? (

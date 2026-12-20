@@ -1,139 +1,169 @@
-import { useEffect, useRef, useState } from "react";
-// import { IoIosArrowDown } from "react-icons/io";
-// import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { Link, useLocation } from "react-router-dom";
-import type { LevelProps, CategoryProps } from "./Level";
-import api from "../api";
+import { useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import type { LevelProps } from "./Level";
 import { useSelector } from "react-redux";
 import type { RootState } from "../redux/store";
 
+// The level panel's color, which the selected level tab shares.
+const LEVEL_PANEL = "bg-sky-50";
 
-
-   export default function Navbar({ levels, onShowAssignments, disabled = false }: { role: string; levels: LevelProps[] | null; onShowAssignments?: () => void; disabled?: boolean }) {
+// The level tabs and, under them, the selected level's panel. The tabs look like the Playground /
+// Learn tabs: the selected one has the panel's color (LEVEL_PANEL), the others are darker.
+// With nothing open (/), the panel is the level's page: a box per level, a pyramid with level 1 at the
+// bottom: the levels the student may open with their category buttons, the higher ones dimmed, with
+// their description. With a units or quiz page open (children: the routes under /categories/<id>/),
+// the panel shows that page, under a line with the description. Clicking a tab opens that level's page.
+// userLevel: the student's level (teacher app → Users). The Level with that level number is theirs:
+// marked "your level", and selected when the student hasn't picked another one. A student may open
+// their own level and the ones below it, not the ones above (all of them until userLevel is known).
+export default function Navbar({ levels, userLevel = null, onShowAssignments, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; onShowAssignments?: () => void; disabled?: boolean; children?: ReactNode }) {
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
-    //const [animationParent] = useAutoAnimate();
-    
-    const [categoriesLinks, setCategoriesLinks] = useState<{ label: string; link: string }[]>([])
-    const [selectedLevel, setSelectedLevel] = useState<number | null>(null)
-    const dropdownRef = useRef<HTMLDivElement | null>(null); // Ref for the dropdown container
-
-    // The level of the page being shown: every units/quiz page is under /categories/<id>/, and
-    // each level lists its categories. It keeps the level's tab in the selected color while its
-    // units and quizzes are open.
+    const navigate = useNavigate();
     const { pathname } = useLocation();
+    // The level whose tab was clicked last; null = none yet.
+    const [chosenLevel, setChosenLevel] = useState<number | null>(null);
+
+    // Every units/quiz page is under /categories/<id>/; its level is the one listing that category.
     const categoryId = Number(pathname.match(/^\/categories\/(\d+)/)?.[1]);
-    const currentLevel = levels?.find((level) => level.categories?.some((c) => c.id === categoryId))?.id ?? null;
-    // The selected tab: the one whose dropdown is open, otherwise the current page's level.
-    const highlightedLevel = selectedLevel ?? currentLevel;
+    const pageLevel = levels?.find((level) => level.categories?.some((c) => c.id === categoryId))?.id ?? null;
+    const onLevelPage = pathname === "/";
+    // The category whose units are shown (/categories/<id> itself, not one of its quizzes).
+    const onCategoryPage = /^\/categories\/\d+\/?$/.test(pathname);
+    // The student's own level, by its level number.
+    const myLevel = userLevel === null ? null : levels?.find((level) => level.level_number === userLevel)?.id ?? null;
+    // Their own level and the ones below it.
+    const canOpen = (level: LevelProps) => userLevel === null || level.level_number <= userLevel;
+    // A level picked before (e.g. one above theirs, picked before their level was known) only counts if it may be opened.
+    const pickedLevel = levels?.find((level) => level.id === chosenLevel && canOpen(level))?.id ?? null;
+    // The selected tab: the open page's level; on the level page, the one clicked, else theirs.
+    const selectedLevel = (onLevelPage ? null : pageLevel) ?? pickedLevel ?? myLevel;
+    const shownLevel = levels?.find((level) => level.id === selectedLevel) ?? null;
+    const title = shownLevel ? `${shownLevel.name}${shownLevel.id === myLevel ? " (your level)" : ""}` : "";
+    const categories = [...(shownLevel?.categories ?? [])].sort((a, b) => a.category_number - b.category_number);
+    // Highest level on top, level 1 at the bottom.
+    const stackedLevels = [...(levels ?? [])].sort((a, b) => b.level_number - a.level_number);
+    const currentCategory = onCategoryPage ? categories.find((c) => c.id === categoryId) ?? null : null;
 
-    const handleClickOutside = (event: MouseEvent) => {
-      
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        // If the click is outside the dropdown, clear the dropdown state
-        //alert("handleClickOutside called")
-        setSelectedLevel(null);
-        setCategoriesLinks([]);
-      }
+    const openLevel = (levelId: number) => {
+        setChosenLevel(levelId);
+        if (!onLevelPage) navigate("/");
     };
-  
-    useEffect(() => {
-      // Add event listener to detect clicks outside the dropdown
-      document.addEventListener("mousedown", handleClickOutside);
-  
-      return () => {
-        // Cleanup the event listener on component unmount
-        document.removeEventListener("mousedown", handleClickOutside);
-      };
-    }, []);
-  
-  
 
-
-    
-  //link: `/categories/${category.id}/sub_categories_student/${sub_category.id}`
-  
-  const showDropdownLinks = (levelNumber: number) => {
-   const url = `/english/levels/${levelNumber}/categories`
-   //levels/<int:pk>/categories
-   //console.log("Fetching categories for level ", levelNumber, " from API endpoint: ", url)
-
-   api.
-    get(url).then(response => {
-      //console.log("API response for categories list: ", response.data)
-      const categories = response.data as CategoryProps[]
-      const links = categories.map(category => ({
-        label: category.name,
-        link: `/categories/${category.id}`
-      }))
-      setSelectedLevel(levelNumber)
-      setCategoriesLinks(links)
-    }
-    ).catch(error => {
-      console.error("Error fetching categories for level", levelNumber, ": ", error)
-    })
-
-  
-  }
-
+    // The level's page: a box per level, highest on top and level 1 at the bottom. The student's level
+    // and the ones below it show a row of their category buttons; the levels above are dimmed and
+    // show their description instead. The selected level has a ring.
+    const levelPage = (
+        <div className="flex flex-1 flex-col items-center justify-center p-6">
+            {/* A pyramid: each box is wider than the one above it, from half the width at the top to
+                the full width at the bottom (level 1). */}
+            <div className="flex w-full max-w-4xl flex-col items-center gap-3">
+                {stackedLevels.map((level, index) => {
+                    const width = stackedLevels.length > 1 ? 50 + (50 * index) / (stackedLevels.length - 1) : 100;
+                    const dimmed = !canOpen(level);  // above the student's level
+                    const levelCategories = [...(level.categories ?? [])].sort((a, b) => a.category_number - b.category_number);
+                    return (
+                        <div
+                            key={level.id}
+                            style={{ width: `${width}%` }}
+                            className={`flex items-center gap-4 rounded-lg bg-white px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
+                        >
+                            {/* The level's name, then on the same line its buttons or description. */}
+                            <div className="shrink-0 text-lg font-bold whitespace-nowrap">
+                                {level.name}
+                                {level.id === myLevel && <span className="ml-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
+                            </div>
+                            {dimmed ? (
+                                level.description?.trim() && (
+                                    <div className="flex-1 whitespace-pre-wrap text-left text-base">{level.description}</div>
+                                )
+                            ) : levelCategories.length === 0 ? (
+                                <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
+                            ) : (
+                                <div className="flex flex-1 flex-wrap gap-2">
+                                    {levelCategories.map((category) => (
+                                        <Link
+                                            key={category.id}
+                                            to={`/categories/${category.id}`}
+                                            onClick={() => setChosenLevel(level.id)}
+                                            className="rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow transition hover:bg-sky-800 active:scale-95"
+                                        >
+                                            {category.name}
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
 
     return (
-      <div
-        className={`flex  max-w-7xl justify-between px-5 py-0 ${disabled ? "pointer-events-none opacity-50" : ""}`}
-        title={disabled ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
-      >
-        {/* left side  */}
-       
-          {/* logo */}
-          <div className="hidden md:flex items-center gap-0.5 transition-all">
-            { levels &&
-            levels.map((level, i) => (
-              <div
-                key={i}
-                className="relative group py-3 transition-all "
-              >
-             
-                  <button
-                  // The selected level takes the dropdown's green.
-                  className={`${highlightedLevel === level.id ? "bg-green-700" : "bg-amber-700"} text-white flex cursor-pointer p-2  items-center text-sm`}
-                     onClick={() => showDropdownLinks(level.id)}>{level.name}
-                  </button>
-                  {/* dropdown */}  
-                
-                  {selectedLevel === level.id && categoriesLinks.length > 0 && (
-                      <div className="relative" ref={dropdownRef}>
-                  <div className="absolute top-full left-0 w-max m-1 bg-green-500  shadow-lg z-10">
-                    {categoriesLinks.map((category, index) => (
-                      <Link
-                        key={index}
-                        to={category.link}
-                        className="block px-4 py-1 text-sm bg-green-700 text-white p-2 mb-0.5 last:mb-0 hover:bg-green-800"
-                        onClick={() => {setSelectedLevel(null); setCategoriesLinks([])}}
-                     >
-                        {category.label}
-                      </Link>
-                    ))
-                    }     
-                    </div>  
-                    </div>
-                  )}
-               
-              </div>
-            ))}
-   
-          </div>
-          {/* navitems */}
-       
-  
-        {/* right side data */}
-        {pendingAssignments && pendingAssignments.length > 0 && (
-          <button
-            onClick={onShowAssignments}
-            className="flex items-center gap-1 px-3 py-1 bg-red-100 border border-red-400 rounded text-sm font-medium text-red-700 hover:bg-red-200"
-          >
-            <span className="text-red-600">★</span>
-            Pending Assignments
-          </button>
-        )}
-      </div>
+        // Full width and the rest of the height, so the level's page can be centered.
+        <div className="flex w-full flex-1 flex-col">
+            <div
+                className={`flex flex-wrap items-end justify-between gap-y-1 ${disabled ? "pointer-events-none opacity-50" : ""}`}
+                title={disabled ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
+            >
+                {/* Scrolls sideways on a narrow screen when the tabs don't fit. */}
+                <div role="tablist" aria-label="Levels" className="flex max-w-full items-end gap-1 overflow-x-auto">
+                    {levels?.map((level) => {
+                        // The levels above the student's can't be opened.
+                        const locked = !canOpen(level);
+                        return (
+                        <button
+                            key={level.id}
+                            role="tab"
+                            aria-selected={selectedLevel === level.id}
+                            disabled={locked}
+                            title={level.id === myLevel ? "Your level" : locked ? "Above your level" : undefined}
+                            onClick={() => openLevel(level.id)}
+                            // As the Playground / Learn tabs: the selected one is the panel's color.
+                            className={`flex shrink-0 items-center whitespace-nowrap rounded-t-md px-3 py-2 text-sm font-semibold sm:px-4 ${selectedLevel === level.id ? `${LEVEL_PANEL} text-sky-900` : locked ? "cursor-not-allowed bg-sky-700 text-white opacity-40" : "cursor-pointer bg-sky-700 text-white hover:bg-sky-800"}`}
+                        >
+                            {level.name}
+                            {level.id === myLevel && (
+                                <span className={`ml-1 ${selectedLevel === level.id ? "text-amber-500" : "text-yellow-300"}`} aria-label="(your level)">★</span>
+                            )}
+                        </button>
+                        );
+                    })}
+                </div>
+
+                {pendingAssignments && pendingAssignments.length > 0 && (
+                    <button
+                        onClick={onShowAssignments}
+                        className="mb-1 flex items-center gap-1 px-3 py-1 bg-red-100 border border-red-400 rounded text-sm font-medium text-red-700 hover:bg-red-200"
+                    >
+                        <span className="text-red-600">★</span>
+                        Pending Assignments
+                    </button>
+                )}
+            </div>
+            <div className={`flex flex-1 flex-col rounded-b-md rounded-tr-md ${LEVEL_PANEL}`}>
+                {onLevelPage ? levelPage : (
+                    <>
+                        {shownLevel?.description?.trim() && (
+                            <div className="mx-auto my-2 max-w-3xl px-4 py-1 text-center text-base text-gray-800">
+                                <span className="font-semibold">{title}:</span>{" "}
+                                <span className="whitespace-pre-wrap">{shownLevel.description}</span>
+                            </div>
+                        )}
+                        {currentCategory && (
+                            <h2 className="mt-3 text-center text-2xl font-bold text-sky-900">
+                                You are in <span className="text-sky-700">{currentCategory.name}</span>
+                            </h2>
+                        )}
+                        {currentCategory?.description?.trim() && (
+                            <p className="mx-auto mt-1 max-w-3xl whitespace-pre-wrap px-4 text-center text-base text-gray-700">
+                                {currentCategory.description}
+                            </p>
+                        )}
+                        {children}
+                    </>
+                )}
+            </div>
+        </div>
     );
-  }
+}

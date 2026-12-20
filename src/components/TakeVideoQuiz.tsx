@@ -157,7 +157,6 @@ export default function TakeVideoQuiz() {
     "quiz_id": 14,
     "video_segment_id": 44,
     "question_number": 1,
-    "question_purpose": "practice",
     "content": "Where [were] they?",
     "content_language": "en",
     "format": 1,

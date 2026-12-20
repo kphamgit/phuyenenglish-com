@@ -37,6 +37,8 @@ function Home() {
     const [isStudentStaff, setIsStudentStaff] = useState(false);
     // The user's group (teacher app → Groups): its number, and its name; null = none.
     const [group, setGroup] = useState<{ number: number; name: string } | null>(null);
+    // The user's level (teacher app → Users); null = not set, and then not mentioned.
+    const [level, setLevel] = useState<number | null>(null);
     // "Your teacher moved you to ...", shown for a few seconds when it happens while logged in.
     const [groupNotice, setGroupNotice] = useState<string | null>(null);
     const [roleLoaded, setRoleLoaded] = useState(false);
@@ -47,6 +49,7 @@ function Home() {
                 setIsStaff(!!res.data.is_staff);
                 setIsStudentStaff(!!res.data.student_staff);
                 setGroup(res.data.group_number != null ? { number: res.data.group_number, name: res.data.group ?? '' } : null);
+                setLevel(typeof res.data.level === 'number' ? res.data.level : null);
             })
             .catch(() => setIsStaff(false))
             .finally(() => setRoleLoaded(true));
@@ -217,7 +220,7 @@ function Home() {
         if (isStaff) {   // teachers (is_staff) get the teacher home + dictionary editing
             return <HomeTeacher />;
         }
-        return <HomeStudent />;
+        return <HomeStudent userLevel={level} />;
       };
 
     return (
@@ -233,7 +236,8 @@ function Home() {
                     <span className="font-bold"> {name}</span>
                     {isStaff ? <span className="text-gray-600"> (staff)</span>
                         : isStudentStaff && <span className="text-gray-600"> (student staff)</span>} to
-                    <span className="text-blue-600"> tienganhphuyen.com</span>
+                    <span className="text-blue-600"> tienganhphuyen.com</span>.
+                    {level !== null && <> You are at <span className="font-bold">Level {level}</span>.</>}
                     <span className='text-md bg-amber-400 text-sm ml-3 p-2'>
                         <Link to="/logout">Log out</Link>
                     </span>

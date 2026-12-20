@@ -9,7 +9,7 @@ import { PlayButton } from "./shadowing/PlayButton";
 // student's name, the time and a play button. Kept mounted while another tab is open, so none is
 // missed; onNew tells HomeTeacher how many arrived, for the tab's badge. Kept in this browser tab
 // (sessionStorage) so a reload doesn't lose them; their links work for 12 hours. Checked recordings
-// can be deleted from S3 (/api/playground/voice/delete/); Django deletes them all after 7 days anyway.
+// can be deleted from S3 (/api/playground/voice/delete/); Django deletes them all after 30 days anyway.
 
 // key: the S3 key, which only recordings sent since deleting was added have.
 export interface PlaygroundVoice { id: string; userName: string; url: string; key?: string; sentAt: string }
@@ -100,7 +100,7 @@ export default function TeacherPlayground({ onNew }: { onNew: () => void }) {
                 )}
             </div>
             <p className="mt-1 text-sm text-cyan-900">
-                Students' recordings are saved in: <code className="bg-white/70 px-1 rounded">audios/playground_voices/&lt;student username&gt;/&lt;date-time&gt;.wav</code> and will be deleted in 7 days.
+                Students' recordings are saved in: <code className="bg-white/70 px-1 rounded">audios/playground_voices/&lt;student username&gt;/&lt;date-time&gt;.wav</code> and will be deleted in 30 days.
             </p>
             {deleteError && <p className="mt-2 text-sm text-red-700">{deleteError}</p>}
             {voices.length === 0 ? (

@@ -125,9 +125,11 @@ function saveLiveActivities(name: string, value: SavedLiveActivities) {
         // Storage blocked or full: the activities just won't survive a reload.
     }
 }
-const HOME_TABS: [HomeTab, string][] = [["playground", "Playground"], ["quizzes", "Quizzes"]];
+const HOME_TABS: [HomeTab, string][] = [["playground", "Playground"], ["quizzes", "Learn"]];
 
-function HomeStudent() {
+// userLevel: the student's level (teacher app → Users), matched to a Level by its level number in
+// Learn (see Navbar); null = not set.
+function HomeStudent({ userLevel = null }: { userLevel?: number | null }) {
     const [levels, setLevels] = useState<LevelProps[]>([]);
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
     const [showAssignmentModal, setShowAssignmentModal] = useState(false);
@@ -562,18 +564,21 @@ function HomeStudent() {
                             <DictionaryLookup />
                         </div>
                     </div>
-                    {homeTab === "quizzes" && (
-                    <div className="flex flex-col bg-cyan-200 py-2 px-10">
-                        <div className='col-span-9 text-lg m-1 flex items-start justify-between gap-4'>
-                            <Navbar
-                                role="student"
-                                levels={levels}
-                                onShowAssignments={() => setShowAssignmentModal(true)}
-                                disabled={inQuiz}
-                            />
-                        </div>
+                    {/* Learn: the level tabs and the selected level's panel: the level's page (its
+                        description and categories) or, once one is opened, the units and quizzes pages
+                        (kept mounted, hidden, on Playground). It fills the screen (see Navbar). */}
+                    <div role="tabpanel" aria-label="Learn" hidden={homeTab !== "quizzes"}
+                        className={`bg-cyan-200 min-h-screen px-10 py-3 ${homeTab === "quizzes" ? "flex flex-col" : "hidden"}`}>
+                        <Navbar
+                            role="student"
+                            levels={levels}
+                            userLevel={userLevel}
+                            onShowAssignments={() => setShowAssignmentModal(true)}
+                            disabled={inQuiz}
+                        >
+                            <Outlet context={{ setFinishedQuizPath, onMarkedWordClick: handleMarkedWordClick } satisfies HomeStudentOutletContext} />
+                        </Navbar>
                     </div>
-                    )}
                     {showAssignmentModal && pendingAssignments.length > 0 && (
                         <AssignmentModal
                             assignments={pendingAssignments}
@@ -661,10 +666,6 @@ function HomeStudent() {
                         <div className="mt-auto border-t border-cyan-400 pt-2">
                             <PlaygroundRecorder />
                         </div>
-                    </div>
-                    {/* The units and quizzes pages; kept mounted (hidden) on Playground. */}
-                    <div hidden={homeTab !== "quizzes"}>
-                        <Outlet context={{ setFinishedQuizPath, onMarkedWordClick: handleMarkedWordClick } satisfies HomeStudentOutletContext} />
                     </div>
                     </>
                 }
