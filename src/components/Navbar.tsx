@@ -69,8 +69,9 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
     // with its box centered in it.
     const levelPage = (
         <div className="flex flex-1 flex-col justify-center gap-3 py-6">
-            {/* A stair-step pyramid: each box is wider than the one above it, from half the width at the
-                top to the full width at the bottom (level 1), all lined up on the bottom box's left edge. */}
+            {/* Two columns: the level names, then a stair-step pyramid of boxes, each wider than the one
+                above it, from half the width at the top to the full width at the bottom (level 1), all
+                lined up on the left. */}
             {stackedLevels.map((level, index) => {
                 const width = stackedLevels.length > 1 ? 50 + (50 * index) / (stackedLevels.length - 1) : 100;
                 const dimmed = !canOpen(level);  // above the student's level
@@ -78,16 +79,18 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                 const descriptionOpen = openDescriptions.includes(level.id);
                 return (
                     <div key={level.id} className="relative flex w-full justify-center px-10">
-                        <div className="flex w-full max-w-4xl justify-start">
+                        <div className="flex w-full max-w-4xl items-center gap-4">
+                            {/* Column 1: the level's name. */}
+                            <div className={`w-28 shrink-0 text-right text-base font-bold whitespace-nowrap text-gray-800 ${dimmed ? "opacity-40" : ""}`}>
+                                {level.id === myLevel && <span className="mr-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
+                                {level.name}
+                            </div>
+                            {/* Column 2: the level's box of category buttons (the stair-step pyramid). */}
+                            <div className="flex min-w-0 flex-1 justify-start">
                             <div
                                 style={{ width: `${width}%` }}
                                 className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
                             >
-                                {/* The level's name, then on the same line its buttons. */}
-                                <div className="shrink-0 text-base font-bold whitespace-nowrap">
-                                    {level.name}
-                                    {level.id === myLevel && <span className="ml-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
-                                </div>
                                 {levelCategories.length === 0 ? (
                                     <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
                                 ) : (
@@ -110,6 +113,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                         ))}
                                     </div>
                                 )}
+                            </div>
                             </div>
                         </div>
 
