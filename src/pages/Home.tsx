@@ -33,7 +33,8 @@ function Home() {
     // Which home to show is based on the user's real role (is_staff), not the username. We fetch
     // it once; until it loads we hold off on the teacher/student choice to avoid a flash.
     const [isStaff, setIsStaff] = useState(false);
-    // student_staff (a profile flag, not Django's is_staff): only shown in the welcome message here
+    // student_staff (a profile flag, not Django's is_staff): shown in the welcome message, and lets
+    // them open every level in Learn (see Navbar)
     const [isStudentStaff, setIsStudentStaff] = useState(false);
     // The user's group (teacher app → Groups): its number, and its name; null = none.
     const [group, setGroup] = useState<{ number: number; name: string } | null>(null);
@@ -220,7 +221,7 @@ function Home() {
         if (isStaff) {   // teachers (is_staff) get the teacher home + dictionary editing
             return <HomeTeacher />;
         }
-        return <HomeStudent userLevel={level} />;
+        return <HomeStudent userLevel={level} isStudentStaff={isStudentStaff} />;
       };
 
     return (

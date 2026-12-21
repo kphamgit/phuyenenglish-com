@@ -10,13 +10,14 @@ const LEVEL_PANEL = "bg-sky-50";
 // The level tabs and, under them, the selected level's panel. The tabs look like the Playground /
 // Learn tabs: the selected one has the panel's color (LEVEL_PANEL), the others are darker.
 // With nothing open (/), the panel is the level's page: a box per level, a pyramid with level 1 at the
-// bottom: the levels the student may open with their category buttons, the higher ones dimmed, with
-// their description. With a units or quiz page open (children: the routes under /categories/<id>/),
-// the panel shows that page, under a line with the description. Clicking a tab opens that level's page.
+// bottom, each with its row of category buttons: the higher levels' dimmed and not clickable. With
+// a units or quiz page open (children: the routes under /categories/<id>/), the panel shows that
+// page, under a line with the description. Clicking a tab opens that level's page.
 // userLevel: the student's level (teacher app → Users). The Level with that level number is theirs:
 // marked "your level", and selected when the student hasn't picked another one. A student may open
 // their own level and the ones below it, not the ones above (all of them until userLevel is known).
-export default function Navbar({ levels, userLevel = null, onShowAssignments, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; onShowAssignments?: () => void; disabled?: boolean; children?: ReactNode }) {
+// allLevelsOpen (student staff): every level can be opened, none dimmed.
+export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, onShowAssignments, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; onShowAssignments?: () => void; disabled?: boolean; children?: ReactNode }) {
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
     const navigate = useNavigate();
     const { pathname } = useLocation();
@@ -31,8 +32,8 @@ export default function Navbar({ levels, userLevel = null, onShowAssignments, di
     const onCategoryPage = /^\/categories\/\d+\/?$/.test(pathname);
     // The student's own level, by its level number.
     const myLevel = userLevel === null ? null : levels?.find((level) => level.level_number === userLevel)?.id ?? null;
-    // Their own level and the ones below it.
-    const canOpen = (level: LevelProps) => userLevel === null || level.level_number <= userLevel;
+    // Their own level and the ones below it; every level for student staff (allLevelsOpen).
+    const canOpen = (level: LevelProps) => allLevelsOpen || userLevel === null || level.level_number <= userLevel;
     // A level picked before (e.g. one above theirs, picked before their level was known) only counts if it may be opened.
     const pickedLevel = levels?.find((level) => level.id === chosenLevel && canOpen(level))?.id ?? null;
     // The selected tab: the open page's level; on the level page, the one clicked, else theirs.
@@ -50,8 +51,8 @@ export default function Navbar({ levels, userLevel = null, onShowAssignments, di
     };
 
     // The level's page: a box per level, highest on top and level 1 at the bottom. The student's level
-    // and the ones below it show a row of their category buttons; the levels above are dimmed and
-    // show their description instead. The selected level has a ring.
+    // and the ones below it show a row of their category buttons; the levels above show theirs too,
+    // dimmed and not clickable. The selected level has a ring.
     const levelPage = (
         <div className="flex flex-1 flex-col items-center justify-center p-6">
             {/* A pyramid: each box is wider than the one above it, from half the width at the top to
@@ -72,15 +73,17 @@ export default function Navbar({ levels, userLevel = null, onShowAssignments, di
                                 {level.name}
                                 {level.id === myLevel && <span className="ml-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
                             </div>
-                            {dimmed ? (
-                                level.description?.trim() && (
-                                    <div className="flex-1 whitespace-pre-wrap text-left text-base">{level.description}</div>
-                                )
-                            ) : levelCategories.length === 0 ? (
+                            {levelCategories.length === 0 ? (
                                 <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
                             ) : (
                                 <div className="flex flex-1 flex-wrap gap-2">
-                                    {levelCategories.map((category) => (
+                                    {levelCategories.map((category) => dimmed ? (
+                                        // Above the student's level: shown, but it can't be opened.
+                                        <span key={category.id} aria-disabled="true" title="Above your level"
+                                            className="cursor-not-allowed rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow">
+                                            {category.name}
+                                        </span>
+                                    ) : (
                                         <Link
                                             key={category.id}
                                             to={`/categories/${category.id}`}
