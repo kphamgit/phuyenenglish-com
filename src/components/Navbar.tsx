@@ -84,7 +84,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                 className={`flex items-center gap-4 rounded-lg bg-white px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
                             >
                                 {/* The level's name, then on the same line its buttons. */}
-                                <div className="shrink-0 text-lg font-bold whitespace-nowrap">
+                                <div className="shrink-0 text-base font-bold whitespace-nowrap">
                                     {level.name}
                                     {level.id === myLevel && <span className="ml-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
                                 </div>
@@ -95,7 +95,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                         {levelCategories.map((category) => dimmed ? (
                                             // Above the student's level: shown, but it can't be opened.
                                             <span key={category.id} aria-disabled="true" title="Above your level"
-                                                className="cursor-not-allowed rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow">
+                                                className="cursor-not-allowed rounded-lg bg-[#40e0d0] px-3 py-1.5 text-sm font-semibold text-gray-900 shadow">
                                                 {category.name}
                                             </span>
                                         ) : (
@@ -103,7 +103,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                                 key={category.id}
                                                 to={`/categories/${category.id}`}
                                                 onClick={() => setChosenLevel(level.id)}
-                                                className="rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow transition hover:bg-sky-800 active:scale-95"
+                                                className="rounded-lg bg-[#40e0d0] px-3 py-1.5 text-sm font-semibold text-gray-900 shadow transition hover:bg-[#2cc5b6] active:scale-95"
                                             >
                                                 {category.name}
                                             </Link>
@@ -165,11 +165,11 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                             title={level.id === myLevel ? "Your level" : locked ? "Above your level" : undefined}
                             onClick={() => openLevel(level.id)}
                             // As the Playground / Learn tabs: the selected one is the panel's color.
-                            className={`flex shrink-0 items-center whitespace-nowrap rounded-t-md px-3 py-2 text-sm font-semibold sm:px-4 ${selectedLevel === level.id ? `${LEVEL_PANEL} text-sky-900` : locked ? "cursor-not-allowed bg-sky-700 text-white opacity-40" : "cursor-pointer bg-sky-700 text-white hover:bg-sky-800"}`}
+                            className={`flex shrink-0 items-center whitespace-nowrap rounded-t-md px-3 py-2 text-sm font-semibold sm:px-4 ${selectedLevel === level.id ? `${LEVEL_PANEL} text-sky-900` : locked ? "cursor-not-allowed bg-[#40e0d0] text-gray-900 opacity-40" : "cursor-pointer bg-[#40e0d0] text-gray-900 hover:bg-[#2cc5b6]"}`}
                         >
                             {level.name}
                             {level.id === myLevel && (
-                                <span className={`ml-1 ${selectedLevel === level.id ? "text-amber-500" : "text-yellow-300"}`} aria-label="(your level)">★</span>
+                                <span className={`ml-1 ${selectedLevel === level.id ? "text-amber-500" : "text-amber-600"}`} aria-label="(your level)">★</span>
                             )}
                         </button>
                         );
