@@ -17,7 +17,8 @@ const LEVEL_PANEL = "bg-sky-50";
 // marked "your level", and selected when the student hasn't picked another one. A student may open
 // their own level and the ones below it, not the ones above (all of them until userLevel is known).
 // allLevelsOpen (student staff): every level can be opened, none dimmed.
-export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, onShowAssignments, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; onShowAssignments?: () => void; disabled?: boolean; children?: ReactNode }) {
+// showDescriptions (student staff): each level box shows the level's description right of its buttons.
+export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, showDescriptions = false, onShowAssignments, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; showDescriptions?: boolean; onShowAssignments?: () => void; disabled?: boolean; children?: ReactNode }) {
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
     const navigate = useNavigate();
     const { pathname } = useLocation();
@@ -93,6 +94,11 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                             {category.name}
                                         </Link>
                                     ))}
+                                </div>
+                            )}
+                            {showDescriptions && level.description?.trim() && (
+                                <div className="max-w-xs shrink whitespace-pre-wrap border-l border-gray-300 pl-4 text-left text-sm text-gray-700">
+                                    {level.description}
                                 </div>
                             )}
                         </div>

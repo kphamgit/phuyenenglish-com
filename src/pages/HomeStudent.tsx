@@ -129,7 +129,8 @@ const HOME_TABS: [HomeTab, string][] = [["playground", "Playground"], ["quizzes"
 
 // userLevel: the student's level (teacher app → Users), matched to a Level by its level number in
 // Learn (see Navbar); null = not set.
-// isStudentStaff: may open every level, not only theirs and the ones below (see Navbar).
+// isStudentStaff: may open every level, not only theirs and the ones below, and sees the levels'
+// descriptions (see Navbar).
 function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?: number | null; isStudentStaff?: boolean }) {
     const [levels, setLevels] = useState<LevelProps[]>([]);
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
@@ -575,6 +576,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                             levels={levels}
                             userLevel={userLevel}
                             allLevelsOpen={isStudentStaff}
+                            showDescriptions={isStudentStaff}
                             onShowAssignments={() => setShowAssignmentModal(true)}
                             disabled={inQuiz}
                         >
