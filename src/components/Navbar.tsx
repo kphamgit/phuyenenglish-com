@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { FaAngleDoubleLeft, FaAngleDoubleRight } from "react-icons/fa";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { LevelProps } from "./Level";
 import { useSelector } from "react-redux";
@@ -17,13 +18,16 @@ const LEVEL_PANEL = "bg-sky-50";
 // marked "your level", and selected when the student hasn't picked another one. A student may open
 // their own level and the ones below it, not the ones above (all of them until userLevel is known).
 // allLevelsOpen (student staff): every level can be opened, none dimmed.
-// showDescriptions (student staff): each level box shows the level's description right of its buttons.
+// showDescriptions (student staff): on the level page, each level's row has an arrow on the panel's
+// right edge (like the chat box's) that slides its description out, and back.
 export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, showDescriptions = false, onShowAssignments, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; showDescriptions?: boolean; onShowAssignments?: () => void; disabled?: boolean; children?: ReactNode }) {
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
     const navigate = useNavigate();
     const { pathname } = useLocation();
     // The level whose tab was clicked last; null = none yet.
     const [chosenLevel, setChosenLevel] = useState<number | null>(null);
+    // showDescriptions: the levels whose description is open (all closed at first).
+    const [openDescriptions, setOpenDescriptions] = useState<number[]>([]);
 
     // Every units/quiz page is under /categories/<id>/; its level is the one listing that category.
     const categoryId = Number(pathname.match(/^\/categories\/(\d+)/)?.[1]);
@@ -51,60 +55,92 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
         if (!onLevelPage) navigate("/");
     };
 
+    // showDescriptions: each level's description slides out from the right edge of the panel, on that
+    // level's row. Closed, it's a tab with « stuck to the edge (as the chat box); open, a box with »
+    // from the row's top down, as big as its text needs (up to 70% of the screen's height, then it
+    // scrolls): it may cover the category buttons and the rows below. Several can be open at once.
+    const toggleDescription = (levelId: number) =>
+        setOpenDescriptions((ids) => (ids.includes(levelId) ? ids.filter((id) => id !== levelId) : [...ids, levelId]));
+
     // The level's page: a box per level, highest on top and level 1 at the bottom. The student's level
     // and the ones below it show a row of their category buttons; the levels above show theirs too,
     // dimmed and not clickable. The selected level has a ring.
+    // Each level is a full-width row (so its description's arrow can stick to the panel's right edge),
+    // with its box centered in it.
     const levelPage = (
-        <div className="flex flex-1 flex-col items-center justify-center p-6">
+        <div className="flex flex-1 flex-col justify-center gap-3 py-6">
             {/* A pyramid: each box is wider than the one above it, from half the width at the top to
                 the full width at the bottom (level 1). */}
-            <div className="flex w-full max-w-4xl flex-col items-center gap-3">
-                {stackedLevels.map((level, index) => {
-                    const width = stackedLevels.length > 1 ? 50 + (50 * index) / (stackedLevels.length - 1) : 100;
-                    const dimmed = !canOpen(level);  // above the student's level
-                    const levelCategories = [...(level.categories ?? [])].sort((a, b) => a.category_number - b.category_number);
-                    return (
-                        <div
-                            key={level.id}
-                            style={{ width: `${width}%` }}
-                            className={`flex items-center gap-4 rounded-lg bg-white px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
-                        >
-                            {/* The level's name, then on the same line its buttons or description. */}
-                            <div className="shrink-0 text-lg font-bold whitespace-nowrap">
-                                {level.name}
-                                {level.id === myLevel && <span className="ml-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
+            {stackedLevels.map((level, index) => {
+                const width = stackedLevels.length > 1 ? 50 + (50 * index) / (stackedLevels.length - 1) : 100;
+                const dimmed = !canOpen(level);  // above the student's level
+                const levelCategories = [...(level.categories ?? [])].sort((a, b) => a.category_number - b.category_number);
+                const descriptionOpen = openDescriptions.includes(level.id);
+                return (
+                    <div key={level.id} className="relative flex w-full justify-center px-10">
+                        <div className="flex w-full max-w-4xl justify-center">
+                            <div
+                                style={{ width: `${width}%` }}
+                                className={`flex items-center gap-4 rounded-lg bg-white px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
+                            >
+                                {/* The level's name, then on the same line its buttons. */}
+                                <div className="shrink-0 text-lg font-bold whitespace-nowrap">
+                                    {level.name}
+                                    {level.id === myLevel && <span className="ml-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
+                                </div>
+                                {levelCategories.length === 0 ? (
+                                    <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
+                                ) : (
+                                    <div className="flex flex-1 flex-wrap gap-2">
+                                        {levelCategories.map((category) => dimmed ? (
+                                            // Above the student's level: shown, but it can't be opened.
+                                            <span key={category.id} aria-disabled="true" title="Above your level"
+                                                className="cursor-not-allowed rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow">
+                                                {category.name}
+                                            </span>
+                                        ) : (
+                                            <Link
+                                                key={category.id}
+                                                to={`/categories/${category.id}`}
+                                                onClick={() => setChosenLevel(level.id)}
+                                                className="rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow transition hover:bg-sky-800 active:scale-95"
+                                            >
+                                                {category.name}
+                                            </Link>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
-                            {levelCategories.length === 0 ? (
-                                <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
-                            ) : (
-                                <div className="flex flex-1 flex-wrap gap-2">
-                                    {levelCategories.map((category) => dimmed ? (
-                                        // Above the student's level: shown, but it can't be opened.
-                                        <span key={category.id} aria-disabled="true" title="Above your level"
-                                            className="cursor-not-allowed rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow">
-                                            {category.name}
-                                        </span>
-                                    ) : (
-                                        <Link
-                                            key={category.id}
-                                            to={`/categories/${category.id}`}
-                                            onClick={() => setChosenLevel(level.id)}
-                                            className="rounded-lg bg-sky-700 px-4 py-2 text-base font-semibold text-white shadow transition hover:bg-sky-800 active:scale-95"
-                                        >
-                                            {category.name}
-                                        </Link>
-                                    ))}
-                                </div>
-                            )}
-                            {showDescriptions && level.description?.trim() && (
-                                <div className="max-w-xs shrink whitespace-pre-wrap border-l border-gray-300 pl-4 text-left text-sm text-gray-700">
-                                    {level.description}
-                                </div>
-                            )}
                         </div>
-                    );
-                })}
-            </div>
+
+                        {showDescriptions && (descriptionOpen ? (
+                            <div className="absolute right-0 top-0 z-20 flex max-h-[70vh] w-[min(32rem,90%)] rounded-l-md border border-r-0 border-sky-300 bg-white shadow-xl"
+                                role="region" aria-label={`${level.name} description`}>
+                                <div className="min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words p-3 text-left text-sm text-gray-700">
+                                    {level.description?.trim() || <span className="italic text-gray-500">No description.</span>}
+                                </div>
+                                <button
+                                    onClick={() => toggleDescription(level.id)}
+                                    aria-label={`Close the ${level.name} description`}
+                                    title="Close"
+                                    className="flex w-6 shrink-0 items-center justify-center bg-sky-300 hover:bg-sky-400"
+                                >
+                                    <FaAngleDoubleRight />
+                                </button>
+                            </div>
+                        ) : (
+                            <button
+                                onClick={() => toggleDescription(level.id)}
+                                aria-label={`Open the ${level.name} description`}
+                                title={`${level.name} description`}
+                                className="absolute right-0 top-0 bottom-0 flex w-6 items-center justify-center rounded-l-md bg-sky-300 shadow-md hover:bg-sky-400"
+                            >
+                                <FaAngleDoubleLeft />
+                            </button>
+                        ))}
+                    </div>
+                );
+            })}
         </div>
     );
 
