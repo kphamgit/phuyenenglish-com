@@ -67,6 +67,11 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
     // dimmed and not clickable. The selected level has a ring.
     // Each level is a full-width row (so its description's arrow can stick to the panel's right edge),
     // with its box centered in it.
+    // The name column is as wide as the longest level name plus the star (bold letters run about 1.1ch each), up to
+    // 16rem; a longer name wraps onto the next line instead of running under the buttons.
+    const longestName = Math.max(0, ...stackedLevels.map((l) => l.name.length));
+    const nameColumnWidth = `min(${Math.ceil(longestName * 1.1) + 3}ch, 16rem)`;
+
     const levelPage = (
         <div className="flex flex-1 flex-col justify-center gap-3 py-6">
             {/* Two columns: the level names, then a stair-step pyramid of boxes, each wider than the one
@@ -81,7 +86,8 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                     <div key={level.id} className="relative flex w-full justify-center px-10">
                         <div className="flex w-full max-w-4xl items-center gap-4">
                             {/* Column 1: the level's name. */}
-                            <div className={`w-28 shrink-0 text-right text-base font-bold whitespace-nowrap text-gray-800 ${dimmed ? "opacity-40" : ""}`}>
+                            <div style={{ width: nameColumnWidth }}
+                                className={`shrink-0 break-words text-right text-base font-bold text-gray-800 ${dimmed ? "opacity-40" : ""}`}>
                                 {level.id === myLevel && <span className="mr-1 text-amber-500" title="Your level" aria-label="(your level)">★</span>}
                                 {level.name}
                             </div>
@@ -89,7 +95,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                             <div className="flex min-w-0 flex-1 justify-start">
                             <div
                                 style={{ width: `${width}%` }}
-                                className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
+                                className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""}`}
                             >
                                 {levelCategories.length === 0 ? (
                                     <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
