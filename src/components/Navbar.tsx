@@ -69,8 +69,8 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
     // with its box centered in it.
     const levelPage = (
         <div className="flex flex-1 flex-col justify-center gap-3 py-6">
-            {/* A pyramid: each box is wider than the one above it, from half the width at the top to
-                the full width at the bottom (level 1). */}
+            {/* A stair-step pyramid: each box is wider than the one above it, from half the width at the
+                top to the full width at the bottom (level 1), all lined up on the bottom box's left edge. */}
             {stackedLevels.map((level, index) => {
                 const width = stackedLevels.length > 1 ? 50 + (50 * index) / (stackedLevels.length - 1) : 100;
                 const dimmed = !canOpen(level);  // above the student's level
@@ -78,10 +78,10 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                 const descriptionOpen = openDescriptions.includes(level.id);
                 return (
                     <div key={level.id} className="relative flex w-full justify-center px-10">
-                        <div className="flex w-full max-w-4xl justify-center">
+                        <div className="flex w-full max-w-4xl justify-start">
                             <div
                                 style={{ width: `${width}%` }}
-                                className={`flex items-center gap-4 rounded-lg bg-white px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
+                                className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-4 ring-sky-600" : ""}`}
                             >
                                 {/* The level's name, then on the same line its buttons. */}
                                 <div className="shrink-0 text-base font-bold whitespace-nowrap">
