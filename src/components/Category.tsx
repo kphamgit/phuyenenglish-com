@@ -108,9 +108,15 @@ function Category() {
     }
 
     return (
-        // The units and their quizzes, in a box centered in the level's panel.
+        // The units and their quizzes, in a box centered in the level's panel, under a "‹ Back".
         <div className="flex justify-center p-6">
-        <div className="flex w-full max-w-3xl flex-col rounded-lg bg-amber-100 p-8 shadow">
+        <div className="flex w-full max-w-3xl flex-col">
+        {/* Back to the level page (the level tab stays selected). */}
+        <button type="button" onClick={() => navigate("/")}
+            className="mb-2 self-start rounded-lg bg-[#40e0d0] px-3 py-1.5 text-sm font-semibold text-gray-900 shadow transition hover:bg-[#2cc5b6] active:scale-95">
+            ‹ Back
+        </button>
+        <div className="flex w-full flex-col rounded-lg bg-amber-100 p-8 shadow">
             {
                 units.map((unit) => {
                     // A unit holds either practices or quizzes. A practice unit's name is a link to
@@ -155,6 +161,7 @@ function Category() {
                 })
             }
 
+        </div>
         </div>
             {/* student_staff: quiz description */}
             {descriptionQuiz && (

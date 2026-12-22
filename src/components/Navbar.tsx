@@ -13,7 +13,8 @@ const LEVEL_PANEL = "bg-sky-50";
 // With nothing open (/), the panel is the level's page: a box per level, a pyramid with level 1 at the
 // bottom, each with its row of category buttons: the higher levels' dimmed and not clickable. With
 // a units or quiz page open (children: the routes under /categories/<id>/), the panel shows that
-// page, under a line with the description. Clicking a tab opens that level's page.
+// page, under a line with the level's description and the category's name. Clicking a tab, or the
+// units page's "‹ Back" (Category.tsx), opens the level page.
 // userLevel: the student's level (teacher app → Users). The Level with that level number is theirs:
 // marked "your level", and selected when the student hasn't picked another one. A student may open
 // their own level and the ones below it, not the ones above (all of them until userLevel is known).
@@ -48,7 +49,9 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
     const categories = [...(shownLevel?.categories ?? [])].sort((a, b) => a.category_number - b.category_number);
     // Highest level on top, level 1 at the bottom.
     const stackedLevels = [...(levels ?? [])].sort((a, b) => b.level_number - a.level_number);
-    const currentCategory = onCategoryPage ? categories.find((c) => c.id === categoryId) ?? null : null;
+    // The category of the open units or quiz page (/categories/<id>/...).
+    const pageCategory = onLevelPage ? null : categories.find((c) => c.id === categoryId) ?? null;
+    const currentCategory = onCategoryPage ? pageCategory : null;
 
     const openLevel = (levelId: number) => {
         setChosenLevel(levelId);
@@ -95,7 +98,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                             <div className="flex min-w-0 flex-1 justify-start">
                             <div
                                 style={{ width: `${width}%` }}
-                                className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""}`}
+                                className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition hover:opacity-100 hover:grayscale-0 ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-2 ring-sky-600" : ""}`}
                             >
                                 {levelCategories.length === 0 ? (
                                     <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
@@ -205,10 +208,22 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                 <span className="whitespace-pre-wrap">{shownLevel.description}</span>
                             </div>
                         )}
-                        {currentCategory && (
-                            <h2 className="mt-3 text-center text-2xl font-bold text-sky-900">
-                                You are in <span className="text-sky-700">{currentCategory.name}</span>
-                            </h2>
+                        {/* The category's name; on a quiz page, a link back to its units (not clickable during
+                            a quiz, like the tabs). The units page has a "‹ Back" to the level page (Category.tsx). */}
+                        {pageCategory && (
+                            <div className="mt-3 px-4 text-center">
+                                {onCategoryPage ? (
+                                    <h2 className="text-2xl font-bold text-sky-900">{pageCategory.name}</h2>
+                                ) : disabled ? (
+                                    <span className="text-xl font-bold text-sky-900 opacity-50"
+                                        title="Finish or use “Terminate Quiz” to leave the quiz first.">{pageCategory.name}</span>
+                                ) : (
+                                    <Link to={`/categories/${pageCategory.id}`} title={`Back to ${pageCategory.name}`}
+                                        className="text-xl font-bold text-sky-900 underline-offset-2 hover:underline">
+                                        {pageCategory.name}
+                                    </Link>
+                                )}
+                            </div>
                         )}
                         {currentCategory?.description?.trim() && (
                             <p className="mx-auto mt-1 max-w-3xl whitespace-pre-wrap px-4 text-center text-base text-gray-700">
