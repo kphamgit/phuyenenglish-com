@@ -122,7 +122,7 @@ export default function TakePractice() {
     backToUnits();
   };
 
-  const box = 'relative flex flex-col items-center bg-amber-300 gap-6 p-4 w-full md:w-[calc(66.667%-200px)] mx-auto';
+  const box = 'relative flex flex-col items-center bg-amber-300 gap-6 p-4 w-full lg:w-2/3 mx-auto';
 
   if (error) {
     return (
