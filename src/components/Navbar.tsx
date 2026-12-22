@@ -13,7 +13,7 @@ const LEVEL_PANEL = "bg-sky-50";
 // With nothing open (/), the panel is the level's page: a box per level, a pyramid with level 1 at the
 // bottom, each with its row of category buttons: the higher levels' dimmed and not clickable. With
 // a units or quiz page open (children: the routes under /categories/<id>/), the panel shows that
-// page, under a line with the level's description and the category's name. Clicking a tab, or the
+// page, under the category's name. Clicking a tab, or the
 // units page's "‹ Back" (Category.tsx), opens the level page.
 // userLevel: the student's level (teacher app → Users). The Level with that level number is theirs:
 // marked "your level", and selected when the student hasn't picked another one. A student may open
@@ -45,7 +45,6 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
     // The selected tab: the open page's level; on the level page, the one clicked, else theirs.
     const selectedLevel = (onLevelPage ? null : pageLevel) ?? pickedLevel ?? myLevel;
     const shownLevel = levels?.find((level) => level.id === selectedLevel) ?? null;
-    const title = shownLevel ? `${shownLevel.name}${shownLevel.id === myLevel ? " (your level)" : ""}` : "";
     const categories = [...(shownLevel?.categories ?? [])].sort((a, b) => a.category_number - b.category_number);
     // Highest level on top, level 1 at the bottom.
     const stackedLevels = [...(levels ?? [])].sort((a, b) => b.level_number - a.level_number);
@@ -202,12 +201,6 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
             <div className={`flex flex-1 flex-col rounded-b-md rounded-tr-md ${LEVEL_PANEL}`}>
                 {onLevelPage ? levelPage : (
                     <>
-                        {shownLevel?.description?.trim() && (
-                            <div className="mx-auto my-2 max-w-3xl px-4 py-1 text-center text-base text-gray-800">
-                                <span className="font-semibold">{title}:</span>{" "}
-                                <span className="whitespace-pre-wrap">{shownLevel.description}</span>
-                            </div>
-                        )}
                         {/* The category's name; on a quiz page, a link back to its units (not clickable during
                             a quiz, like the tabs). The units page has a "‹ Back" to the level page (Category.tsx). */}
                         {pageCategory && (
