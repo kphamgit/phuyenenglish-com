@@ -307,7 +307,7 @@ const handleReviewNo = () => {
 
   return (
     <>
-    <div className="relative flex flex-col items-center bg-amber-300 gap-6 p-4 max-w-4xl mx-auto">
+    <div className="relative flex flex-col items-center bg-amber-300 gap-6 p-4 w-full md:w-[calc(66.667%-200px)] mx-auto">
       <div className="absolute top-2 right-2 z-10 flex gap-2">
         {readingHtml && (
           <button
