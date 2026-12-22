@@ -571,7 +571,7 @@ export default function TakeVideoQuiz() {
 
   return (
     <div className='bg-green-500'>
-      <div className="relative" style={{ maxWidth: '720px', margin: 'auto' }}>
+      <div className="relative w-full lg:w-2/3 mx-auto">
         <button
           onClick={handleTerminateQuiz}
           className="absolute top-2 right-2 z-10 bg-red-600 hover:bg-red-800 text-white text-sm px-3 py-1 rounded-md"

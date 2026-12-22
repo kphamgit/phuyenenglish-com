@@ -48,7 +48,7 @@ export default function TakeReadingQuiz() {
   }
 
   return (
-    <div className="relative max-w-3xl mx-auto p-6">
+    <div className="relative w-full lg:w-2/3 mx-auto p-6">
       <button
         onClick={handleTerminateQuiz}
         className="absolute top-2 right-2 z-10 bg-red-600 hover:bg-red-800 text-white text-sm px-3 py-1 rounded-md"

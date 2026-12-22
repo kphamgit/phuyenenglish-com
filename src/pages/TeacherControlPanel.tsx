@@ -383,6 +383,34 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
 
     // Broadcast free-form text to students. Blocked during a live quiz (same as images/videos),
     // since students display it in their non-live-quiz view.
+    // "Send Plain Text To Students": the text exactly as typed, with no marked words (so no
+    // cards or audio are checked); students see it as is.
+    const sendPlainTextToStudents = () => {
+        if (!inputText.trim()) return;
+        if (activeLiveQuizId !== null) {
+            alert("Cannot send text while a live quiz is in progress.");
+            return;
+        }
+        if (!websocketRef.current) {
+            alert("WebSocket is not connected.");
+            return;
+        }
+        const payload: LiveTextMessage = {
+            message_type: "live_text",
+            content: inputText,
+            target_group: groupKey,
+            user_name: name,
+            marked_words: [],
+        };
+        websocketRef.current.send(JSON.stringify(payload));
+        toast.success("Text sent!", { position: "top-right", autoClose: 2000, hideProgressBar: true });
+        setInputText("");
+        setTextButtons(null);
+        setSelectedIndices(new Set());
+        setSenseByIndex({});
+        setTextMode("edit");
+    };
+
     const sendTextToStudents = async () => {
         const text = inputText.trim();
         if (!text) return;
@@ -664,7 +692,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
             <ListUsers userRows={inGroup(userRows, members)} onUserNameClick={onUserNameClick} />
             {/* Send free-form text to all students; they display it in their non-live view. */}
             <div className="mt-10 bg-gray-200 p-3 rounded-md">
-                <h3 className="text-lg font-bold mb-2">Send Text to Students</h3>
+                <h3 className="text-lg font-bold mb-2">Send Marked Text To Students</h3>
                 <div className="text-sm mb-3">When you mark a word for sending to students, make sure you:
                      <div>1) have created the audio for it, (if no audio, when the student clicks on the word, NOTHING will happen) </div>
                      <div>2) and you have created a dictionary entry for its lemma, and </div>
@@ -750,7 +778,17 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
                         onClick={sendTextToStudents}
                         disabled={textMode !== "buttons" || !textButtons || textButtons.length === 0 || activeLiveQuizId !== null}
                     >
-                        Send Text to Students
+                        Send Marked Text To Students
+                    </button>
+                    {/* The text as typed, no marked words; works from either tab. */}
+                    <button
+                        className={`text-white bg-teal-600 mb-2 ml-2 p-2 rounded-md hover:bg-teal-800 ${
+                            inputText.trim() && activeLiveQuizId === null ? "" : "opacity-50 cursor-not-allowed"
+                        }`}
+                        onClick={sendPlainTextToStudents}
+                        disabled={!inputText.trim() || activeLiveQuizId !== null}
+                    >
+                        Send Plain Text To Students
                     </button>
                     {activeLiveQuizId !== null && (
                         <span className="text-sm text-red-700 ml-2">
