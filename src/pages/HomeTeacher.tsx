@@ -13,9 +13,10 @@ import Shadowing from "../components/Shadowing";
 import PhonicsPanel from "../components/phonics/PhonicsPanel";
 import ComparePhonicsIpa from "../components/phonics/ComparePhonicsIpa";
 import IpaPanel from "../components/ipa/IpaPanel";
+import AzurePronunciationPanel from "../components/azurePronunciation/AzurePronunciationPanel";
 import TeacherPlayground from "../components/TeacherPlayground";
 
-type TeacherTab = "control" | "playground" | "utils" | "shadowing" | "phonics" | "ipa" | "compare_phonics_ipa";
+type TeacherTab = "control" | "playground" | "utils" | "shadowing" | "phonics" | "ipa" | "azure_pronunciation" | "compare_phonics_ipa";
 
 function HomeTeacher() {
 
@@ -69,6 +70,9 @@ function HomeTeacher() {
                     <button className={tabClass("ipa")} onClick={() => setActiveTab("ipa")}>
                         IPA Training
                     </button>
+                    <button className={tabClass("azure_pronunciation")} onClick={() => setActiveTab("azure_pronunciation")}>
+                        Azure Pronunciation Check
+                    </button>
                     <button className={tabClass("compare_phonics_ipa")} onClick={() => setActiveTab("compare_phonics_ipa")}>
                         Compare Phonics/IPA
                     </button>
@@ -97,6 +101,10 @@ function HomeTeacher() {
                     survive switching tabs. */}
                 <div className={activeTab === "shadowing" ? "mt-[30px]" : "hidden"}>
                     <Shadowing />
+                </div>
+                {/* Kept mounted (only hidden) so reference text, recording and Azure scores survive switching tabs. */}
+                <div className={activeTab === "azure_pronunciation" ? "" : "hidden"}>
+                    <AzurePronunciationPanel />
                 </div>
             </div>
             <div className="bg-green-300 col-span-1">
