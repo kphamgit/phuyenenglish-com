@@ -21,9 +21,36 @@ const isLetterOrDigraph = (item: string): boolean => /^[a-z]$/.test(item) || PHO
 // (PhonicsAnalyser's assets/phonics/words/custom_phonemes.json and sờ-v.wav).
 
 export type PhonicsDropdownVoice = "voiced_english" | "voiced_vietnamese";
-export type PhonicsVoice = "voiceless" | PhonicsDropdownVoice;
+// "vietnamese_clipped": a Vietnamese letter typed as it is said, with "ờ" ("tờ", "chờ"), played from
+// PhonicsAnalyser's letters/viet/clipped_to_schwa/ (t.wav, ch.wav) (Vietnamese Phonics, play only).
+export type PhonicsVoice = "voiceless" | "vietnamese_clipped" | PhonicsDropdownVoice;
 
 export const VOICELESS_MARKER = "-";
+
+// Vietnamese Phonics: the schwa a letter is said with ("tờ" = t + ờ). It is not part of the file name:
+// "tờ" plays letters/viet/clipped_to_schwa/t.wav. (letters/viet/normal/ isn't used for now.)
+export const VIET_SCHWA = "ờ";
+// English Phonics: the voiceless letters and digraphs play voiceless (air only) as typed, "s" and
+// "th" included (Django's _AUTO_VOICELESS). A voiced s is typed "z"; a voiced th (as in "this") is
+// typed "TH", in capitals (VOICED_TH). The "-" marker is still read, but no longer needed.
+export const AUTO_VOICELESS = new Set(["p", "t", "c", "k", "ck", "ch", "f", "ph", "s", "sh", "th", "h"]);
+export const VOICED_TH = "TH";
+
+// An item's voicing from how it was typed (`typed`: case kept, without the "-"). English: voiceless
+// when marked, or when it is a voiceless letter other than "TH". Otherwise the tab's voicing.
+export const itemVoiceFor = (typed: string, marked: boolean, voice: PhonicsVoice): PhonicsVoice => {
+  if (marked) return "voiceless";
+  if (voice !== "voiced_english" || typed === VOICED_TH) return voice;
+  return AUTO_VOICELESS.has(typed.toLowerCase()) ? "voiceless" : voice;
+};
+
+// An item as the teacher would type it: "TH" for a voiced th, "tờ" for a Vietnamese letter, "-" only
+// where it is still needed.
+export const writtenItem = (item: string, itemVoice: PhonicsVoice, voice: PhonicsVoice): string => {
+  if (voice === "voiced_english" && item === "th" && itemVoice !== "voiceless") return VOICED_TH;
+  if (itemVoice === "vietnamese_clipped") return `${item}${VIET_SCHWA}`;
+  return itemVoice === "voiceless" && itemVoiceFor(item, false, voice) !== "voiceless" ? `${item}${VOICELESS_MARKER}` : item;
+};
 
 // At most this many items in one send (as Django's _SEND_MAX_ITEMS), separated by commas.
 export const SEND_MAX_ITEMS = 3;
@@ -46,19 +73,21 @@ export const PHONICS_VOICES: { value: PhonicsDropdownVoice; label: string; help:
   {
     value: "voiced_english",
     label: "Standard (letters & words)",
-    help: 'Voiced letters (phonics/letters/voiced/), words & custom sounds (phonics/words/, e.g. "z, z, is" or "v, v, sờ-v"), and trailing "-" for air-only voiceless letters (e.g. "s-, s-, miss").',
+    help: 'Letters from phonics/letters/english/ (voiceless as typed, e.g. "s, s, miss"; "z" and "TH" are voiced) and words from phonics/words/ (e.g. "z, z, is").',
   },
   {
     value: "voiced_vietnamese",
     label: "Vietnamese letters only",
-    help: "The Vietnamese letter recordings in phonics/letters/viet/ (e.g. t-viet.wav); letters and digraphs only.",
+    help: 'Type each letter as it is said in Vietnamese: "tờ", "bờ", "chờ", "phờ"… plays its recording in phonics/letters/viet/clipped_to_schwa/ (t.wav, b.wav, ch.wav, ph.wav).',
   },
 ];
 
 export const phonicsVoiceLabel = (voice: PhonicsVoice) =>
   voice === "voiceless"
     ? "Voiceless letters"
-    : (PHONICS_VOICES.find((v) => v.value === voice)?.label ?? voice);
+    : voice === "vietnamese_clipped"
+      ? "Vietnamese letters, clipped to schwa"
+      : (PHONICS_VOICES.find((v) => v.value === voice)?.label ?? voice);
 
 // The content of a "phonics_prompt" message.
 export interface PhonicsPrompt {
@@ -90,10 +119,14 @@ export const canScore = (prompt: PhonicsPrompt) => prompt.letters.length > 0;
 
 // The pronounce mode that plays a sound with this voicing. English is "auto", so a chant like
 // "z, z, is" works: letters and digraphs play their letter sound (assets/phonics/z.wav), words their
-// word clip (assets/phonics/words/is.wav, else synthesized). "viet" plays the recorded
-// `<letter>-viet` clips in PhonicsAnalyser's assets/phonics/.
+// word clip (assets/phonics/words/is.wav, else synthesized). "viet_clipped" plays the recorded
+// Vietnamese letters in PhonicsAnalyser's letters/viet/clipped_to_schwa/ ("viet", letters/viet/normal/,
+// isn't used for now).
 export const pronounceModeFor = (voice: PhonicsVoice): PhonicsPronounceMode =>
-  voice === "voiceless" ? "voiceless" : voice === "voiced_english" ? "auto" : "viet";
+  voice === "voiceless" ? "voiceless"
+  : voice === "voiced_english" ? "auto"
+  : voice === "vietnamese_clipped" ? "viet_clipped"
+  : "viet";
 
 // Teacher only. `letters`: separated by commas or spaces ("z, z, is"); "s-" = voiceless s.
 // Django refuses an item that can't be played with its voicing (a word as voiceless, say).

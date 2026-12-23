@@ -10,6 +10,7 @@ import {
   promptVoiceLabel,
   scorePhonicsTake,
   submitPhonicsTake,
+  writtenItem,
   type PhonicsPrompt,
 } from "./phonicsPrompt";
 
@@ -134,7 +135,9 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
         </button>
         {/* Only when the teacher ticked "include letters/words"; otherwise it's listening only. */}
         {prompt.show_letters && (
-          <p className="m-0 text-3xl font-bold tracking-wide text-teal-900">{prompt.letters.join(", ")}</p>
+          <p className="m-0 text-3xl font-bold tracking-wide text-teal-900">
+            {prompt.letters.map((l, i) => writtenItem(l, items[i].voice, prompt.voice)).join(", ")}
+          </p>
         )}
         {failed && <p className="text-sm text-red-700">Couldn't load the sounds.</p>}
         {/* The teacher's "Include video": a coaching video for these sounds. */}

@@ -6,6 +6,7 @@ import { findDefaultPhonicsVideo, loadPhonicsItems, parsePhonicsString, playPhon
 import {
   fetchPhonicsHealth,
   fetchPhonicsVideos,
+  submitPhonicsAttempt,
   type PhonicsAttemptResult,
   type PhonicsDrillType,
   type PhonicsHealthResponse,
@@ -13,13 +14,13 @@ import {
   type PhonicsSingleResult,
   type PhonicsVideosMap,
   type QuestionDrillResult,
+  type VietClippedResult,
   type VoicelessRepeatResult,
   type WordDrillResult,
 } from "./phonicsClient";
 import {
   PHONICS_VOICES,
   SEND_MAX_ITEMS,
-  VOICELESS_MARKER,
   fetchTargetSounds,
   itemVoices,
   phonicsDrillFor,
@@ -27,6 +28,7 @@ import {
   scorePhonicsTake,
   sendLettersProblem,
   sendPhonicsToStudents,
+  writtenItem,
   type PhonicsDropdownVoice,
   type PhonicsPrompt,
   type TargetSoundChoice,
@@ -72,7 +74,47 @@ const errorText = (err: unknown, what: string) => {
   return `${what} failed: ${detail}`;
 };
 
+type PhonicsSubtab = "voiced_english" | "voiced_vietnamese";
+
+const SUBTABS: { value: PhonicsSubtab; label: string }[] = [
+  { value: "voiced_english", label: "English Phonics" },
+  { value: "voiced_vietnamese", label: "Vietnamese Phonics" },
+];
+
+// The teacher's Phonics tab: two subtabs, each a bench with its own voicing. Both stay mounted
+// (only hidden) so a string, a take and its score survive switching between them.
 export default function PhonicsPanel() {
+  const [subtab, setSubtab] = useState<PhonicsSubtab>("voiced_english");
+  return (
+    <div className="flex flex-col mt-[30px] bg-white rounded-b-md">
+      <div className="flex gap-1 px-3 pt-3 border-b border-gray-300">
+        {SUBTABS.map((t) => (
+          <button
+            key={t.value}
+            onClick={() => setSubtab(t.value)}
+            className={`px-4 py-1.5 rounded-t-md text-sm font-medium ${
+              subtab === t.value ? "bg-teal-600 text-white" : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {SUBTABS.map((t) => (
+        <div key={t.value} hidden={subtab !== t.value}>
+          <PhonicsBench voice={t.value} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// One subtab. English: letters, words and "-" voiceless letters, sent with a Target phoneme and
+// scored. Vietnamese: "tờ, bờ, chờ" (phonics/letters/viet/clipped_to_schwa/), for ▶ Play string
+// only (sending and scoring need a Target phoneme, which only English words have).
+function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
+  const sendVoice = voice;
+  const isEnglish = voice === "voiced_english";
 
   const [health, setHealth] = useState<PhonicsHealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -81,7 +123,6 @@ export default function PhonicsPanel() {
   // an item ending in "-" is voiceless whatever the dropdown says ("s-, s-, miss"). The outcome is
   // shown next to the button.
   const [sendLetters, setSendLetters] = useState("");
-  const [sendVoice, setSendVoice] = useState<PhonicsDropdownVoice>("voiced_english");
   // "include letters/words": the students see them under the Play button (off: listening only).
   const [sendShowLetters, setSendShowLetters] = useState(false);
   // "Include video": a coaching video (an unlisted YouTube link, say) the students watch with the
@@ -122,8 +163,7 @@ export default function PhonicsPanel() {
   const targetChoices = targetSoundsWanted && soundChoices?.letters === sendLetters ? soundChoices.sounds : [];
   // Why the dropdown can't be used right now (it's always shown, greyed out with this reason).
   const targetSoundBlocked =
-    sendVoice !== "voiced_english" ? "Only with “Standard (letters & words)” (Vietnamese letters are for ▶ Play string only)."
-    : !sendLetters.trim() ? "Type at least one word (e.g. z, z, ease or ease, ease, easy)."
+    !sendLetters.trim() ? "Type at least one word (e.g. z, z, ease or ease, ease, easy)."
     : sendProblem ? "Fix the letters and words first."
     : soundChoices?.letters !== sendLetters ? "Reading the sounds…"
     : targetChoices.length === 0 ? "Add a word with a consonant sound (e.g. ease): letters alone can't be sent or scored."
@@ -214,7 +254,7 @@ export default function PhonicsPanel() {
       setSentId(sent.phonics_id);
       // As the teacher would write it: the dropdown's choice, and "-" on the items it made voiceless.
       const voices = itemVoices(sent);
-      const items = sent.letters.map((l, i) => (voices[i] === "voiceless" ? `${l}${VOICELESS_MARKER}` : l));
+      const items = sent.letters.map((l, i) => writtenItem(l, voices[i], sent.voice));
       setSendMessage({
         ok: true,
         text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.target_sound ? `, target phoneme /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
@@ -228,8 +268,10 @@ export default function PhonicsPanel() {
 
   // Try it myself: the take is scored against the Send To Students string, as a student's take of
   // it would be (scorePhonicsTake).
+  // Vietnamese: "tờ, bờ" is scored as the clipped-to-schwa letters "t, b" (scoreVietClipped).
   const score = async () => {
     if (!take || scoring) return;
+    if (!isEnglish) return scoreVietClipped();
     let prompt: PhonicsPrompt;
     try {
       const items = parsePhonicsString(sendLetters, sendVoice);
@@ -263,12 +305,38 @@ export default function PhonicsPanel() {
 
   const input = "border border-gray-300 rounded px-2 py-1 bg-white";
   const button = "px-3 py-1.5 rounded text-white font-medium disabled:opacity-50";
+  const scoreVietClipped = async () => {
+    if (!take) return;
+    let target: string;
+    try {
+      const items = parsePhonicsString(sendLetters, sendVoice);
+      if (items.length === 0) {
+        setError("Type the Vietnamese letters first, e.g. tờ, bờ.");
+        return;
+      }
+      target = items.map((it) => it.letter).join(", ");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    setScoring(true);
+    setError(null);
+    setResult(null);
+    try {
+      setResult({ score: await submitPhonicsAttempt({ audio: take.wav, target, drillType: "viet_clipped" }), drill: "viet_clipped" });
+    } catch (err) {
+      setError(errorText(err, "Scoring"));
+    } finally {
+      setScoring(false);
+    }
+  };
+
   const shownError = error ?? recorderError;
 
   return (
-    <div className="flex flex-col gap-3 p-3 mt-[30px] bg-white rounded-b-md">
+    <div className="flex flex-col gap-3 p-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-gray-800">Phonics</h2>
+        <h2 className="text-lg font-bold text-gray-800">{isEnglish ? "English Phonics" : "Vietnamese Phonics"}</h2>
         {/* The phonics server's readiness (Django → VoiceAnalyzer). */}
         <div className="flex items-center gap-2 text-xs">
           {health ? (
@@ -288,32 +356,22 @@ export default function PhonicsPanel() {
 
       <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        {isEnglish && <button
           onClick={sendToStudents}
           disabled={!sendLetters.trim() || !!sendProblem || !chosenTarget || sending}
           title={!chosenTarget ? "Choose a Target phoneme first (requires at least one word)" : undefined}
           className={`${button} bg-orange-600 hover:bg-orange-700`}
         >
           {sending ? "Sending…" : "Send To Students"}
-        </button>
+        </button>}
         <input
           value={sendLetters}
           onChange={(e) => { setSendLetters(e.target.value); setResult(null); }}
-          placeholder="e.g. z, z, is  or  s-, s-, miss"
+          placeholder={isEnglish ? "e.g. z, z, is  or  s, s, miss" : "e.g. tờ, bờ, chờ"}
           aria-label={`Letters, digraphs or words to send, separated by commas, at most ${SEND_MAX_ITEMS}`}
           title={`Separate them with commas, at most ${SEND_MAX_ITEMS}`}
           className={`${input} w-56`}
         />
-        <select
-          value={sendVoice}
-          onChange={(e) => { setSendVoice(e.target.value as PhonicsDropdownVoice); setResult(null); }}
-          aria-label="How the sounds are voiced"
-          className={input}
-        >
-          {PHONICS_VOICES.map((v) => (
-            <option key={v.value} value={v.value}>{v.label}</option>
-          ))}
-        </select>
         <button
           onClick={() => void playString()}
           disabled={!sendLetters.trim() || !!sendProblem || stringState !== "idle"}
@@ -326,6 +384,25 @@ export default function PhonicsPanel() {
         ) : sendMessage && (
           <span className={`text-sm ${sendMessage.ok ? "text-green-700" : "text-red-700"}`}>{sendMessage.text}</span>
         )}
+      </div>
+      {isEnglish ? (<>
+      {/* The two letters that can be voiced or voiceless: s and th. */}
+      <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-gray-800">
+        <b>Two special cases: s and th.</b> Like every voiceless letter (<b>p, t, c, k, ck, ch, f, ph, sh, h</b>),
+        they play <b>voiceless</b> (air only) as typed:
+        <ul className="m-0 mt-1 pl-5 list-disc">
+          <li>
+            <code className="font-semibold text-red-700">s</code> = voiceless s, e.g.{" "}
+            <code className="font-semibold text-red-700">"s, s, miss"</code>. For a <b>voiced</b> s, type{" "}
+            <code className="font-semibold text-red-700">z</code>, e.g. <code className="font-semibold text-red-700">"z, z, is"</code>.
+          </li>
+          <li>
+            <code className="font-semibold text-red-700">th</code> = voiceless th as in “thin”, e.g.{" "}
+            <code className="font-semibold text-red-700">"th, th, thin"</code>. For a <b>voiced</b> th as in “this”, type{" "}
+            <code className="font-semibold text-red-700">TH</code> in capitals, e.g.{" "}
+            <code className="font-semibold text-red-700">"TH, TH, this"</code>.
+          </li>
+        </ul>
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         <label className="flex items-center gap-2 text-sm text-gray-800">
@@ -417,16 +494,8 @@ export default function PhonicsPanel() {
         </p>
       </div>
       <p className="m-0 text-sm text-gray-600 leading-relaxed">
-        {sendVoice === "voiced_english" ? (
-          <>
-            Voiced letters (phonics/letters/voiced/), words &amp; custom sounds (phonics/words/, e.g.{" "}
-            <span className="font-semibold text-red-700">"z, z, is"</span> or{" "}
-            <span className="font-semibold text-red-700">"v, v, sờ-v"</span>), and trailing "-" for air-only voiceless letters
-            (e.g. <span className="font-semibold text-red-700">"s-, s-, miss"</span>).
-          </>
-        ) : (
-          PHONICS_VOICES.find((v) => v.value === sendVoice)?.help
-        )}
+        Letters play from PhonicsAnalyser's phonics/letters/english/ (voiced/ or voiceless/), words from
+        phonics/words/, e.g. <span className="font-semibold text-red-700">"z, z, is"</span>.
       </p>
       {/* The "-" marker: per-item voicing in one send. */}
       {/* How many items, and the commas between them. */}
@@ -439,20 +508,22 @@ export default function PhonicsPanel() {
         <span className="font-semibold text-red-700">"z, z, z"</span>), or strings with more than {SEND_MAX_ITEMS}{" "}
         items can't be sent.
       </p>
-      <p className="m-0 text-sm text-gray-600 leading-relaxed">
-        End a lead-in letter with <code className="font-semibold text-gray-800">{VOICELESS_MARKER}</code> to play it
-        voiceless, e.g. <code className="font-semibold text-red-700">"s-, s-, miss"</code> plays an air-only s twice,
-        then the word miss (the lead-in letters are practice only; only the word is scored). A{" "}
-        <code className="font-semibold text-gray-800">-</code> inside an item is part of it:{" "}
-        <code className="font-semibold text-gray-800">sờ-v</code> is a custom sound from PhonicsAnalyser's words folder
-        (listed in its custom_phonemes.json), played and scored like a word.
-      </p>
       <PhonicsScoringNote />
+      </>) : (
+        <p className="m-0 text-sm text-gray-600 leading-relaxed">
+          {PHONICS_VOICES.find((v) => v.value === "voiced_vietnamese")?.help} Type them separated by commas, then
+          press ▶ Play string to hear them.
+        </p>
+      )}
       </div>
       {/* Try it myself: record and score your own take. */}
       <fieldset className="flex flex-col gap-2 rounded-md border border-gray-400 p-3">
       <legend className="px-1 text-lg font-semibold text-gray-800">Try it myself</legend>
-      <p className="m-0 text-sm text-gray-600">Record the Send To Students string and score it as the students' takes are scored.</p>
+      <p className="m-0 text-sm text-gray-600">
+        {isEnglish
+          ? "Record the Send To Students string and score it as the students' takes are scored."
+          : "Record the letters above (e.g. tờ, bờ) and score them against the clipped-to-schwa recordings: short and light scores best, a full Vietnamese \"tờ\" or a swallowed \"ờ\" loses points."}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={() => { setResult(null); void record(); }}
@@ -471,8 +542,8 @@ export default function PhonicsPanel() {
             <audio key={take.url} src={take.url} controls className="h-8" />
             <button
               onClick={score}
-              disabled={scoring || !sendLetters.trim() || !!sendProblem || !chosenTarget}
-              title={!chosenTarget ? "Choose a Target phoneme first" : undefined}
+              disabled={scoring || !sendLetters.trim() || (isEnglish && (!!sendProblem || !chosenTarget))}
+              title={isEnglish && !chosenTarget ? "Choose a Target phoneme first" : undefined}
               className={`${button} bg-blue-600 hover:bg-blue-700`}
             >
               {scoring ? "Scoring…" : "Score it"}
@@ -486,7 +557,7 @@ export default function PhonicsPanel() {
       </fieldset>
 
       {/* The students' handed-in takes (Submit in their Phonics view). */}
-      <PhonicsResults phonicsId={sentId} />
+      {isEnglish && <PhonicsResults phonicsId={sentId} />}
     </div>
   );
 }
@@ -522,12 +593,46 @@ function ResultView({ result, drill }: { result: PhonicsAttemptResult; drill: Ph
       {drill === "single" && <SingleDetails r={result as PhonicsSingleResult} />}
       {isRepeat(drill) && <RepeatDetails r={result as PhonicsRepeatResult | WordDrillResult | VoicelessRepeatResult} />}
       {drill === "question" && <QuestionDetails r={result as QuestionDrillResult} />}
+      {drill === "viet_clipped" && <VietClippedDetails r={result as VietClippedResult} />}
 
       <details>
         <summary className="cursor-pointer text-xs text-gray-500">Raw reply</summary>
         <pre className="m-0 mt-1 max-h-64 overflow-auto bg-white p-2 text-xs">{JSON.stringify(result, null, 2)}</pre>
       </details>
     </div>
+  );
+}
+
+// Each clipped letter: its score, and its vowel length and energy weight against the clipped
+// recording's (the target) and the normal one's (the 0 end of the scale).
+function VietClippedDetails({ r }: { r: VietClippedResult }) {
+  return (
+    <table className="border-collapse text-xs bg-white">
+      <thead>
+        <tr>
+          <th className={cell}>#</th>
+          <th className={cell}>Letter</th>
+          <th className={cell}>Score</th>
+          <th className={cell}>Consonant</th>
+          <th className={cell}>Energy ms (clipped / normal)</th>
+          <th className={cell}>Vowel ms (clipped / normal)</th>
+          <th className={cell}>Feedback</th>
+        </tr>
+      </thead>
+      <tbody>
+        {r.occurrences.map((o) => (
+          <tr key={o.index}>
+            <td className={cell}>{o.index}</td>
+            <td className={cell}>{o.target}ờ</td>
+            <td className={`${cell} font-semibold ${scoreClass(o.score)}`}>{Math.round(o.score)}</td>
+            <td className={cell}>{o.missing ? "—" : o.consonant_ok ? "✓" : `sounds like ${o.sounds_like}ờ`}</td>
+            <td className={cell}>{o.energy_ms ?? "—"} ({o.reference_energy_ms} / {o.normal_energy_ms})</td>
+            <td className={cell}>{o.vowel_ms ?? "—"} ({o.reference_vowel_ms} / {o.normal_vowel_ms})</td>
+            <td className={cell}>{o.feedback.join(" ")}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

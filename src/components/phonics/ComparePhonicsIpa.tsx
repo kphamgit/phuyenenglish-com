@@ -60,7 +60,7 @@ export default function ComparePhonicsIpa() {
                   Normal English letters/digraphs &amp; spelled words (
                   <span className="font-semibold text-red-700">"z, z, lives"</span>,{" "}
                   <span className="font-semibold text-red-700">"ease, ease, easy"</span>,{" "}
-                  <span className="font-semibold text-red-700">"s-, s-, miss"</span>, custom{" "}
+                  <span className="font-semibold text-red-700">"s, s, miss"</span>, custom{" "}
                   <span className="font-semibold text-red-700">"v, v, sờ-v"</span>)
                 </td>
                 <td className={tdCls}>
@@ -204,7 +204,7 @@ export default function ComparePhonicsIpa() {
           <li>
             Use <b>Phonics</b> for <b>English spelling-to-sound chants &amp; word drills</b> (
             <span className="font-semibold text-red-700">"z, z, lives"</span>,{" "}
-            <span className="font-semibold text-red-700">"s-, s-, miss"</span>,{" "}
+            <span className="font-semibold text-red-700">"s, s, miss"</span>,{" "}
             <span className="font-semibold text-red-700">"ease, ease, easy"</span>) and <b>final-/z/ quizzes</b> where
             every drill focuses on one required consonant Target phoneme (pass/fail) and the voice-vs-hiss timing check (
             <code className={codeCls}>ending_voicing.py</code>) shines.
@@ -318,7 +318,7 @@ export default function ComparePhonicsIpa() {
                   English &amp; custom words (<span className="font-semibold text-red-700">"ease"</span>,{" "}
                   <span className="font-semibold text-red-700">"sờ-v"</span>), mixed chants (
                   <span className="font-semibold text-red-700">"z, z, lives"</span>,{" "}
-                  <span className="font-semibold text-red-700">"s-, s-, miss"</span> — lead-ins skipped), word chains (
+                  <span className="font-semibold text-red-700">"s, s, miss"</span> — lead-ins skipped), word chains (
                   <span className="font-semibold text-red-700">"ease, ease, easy"</span>), and multi-phoneme IPA items (
                   <span className="font-semibold text-red-700">"iːz"</span>,{" "}
                   <span className="font-semibold text-red-700">"iːp"</span>,{" "}

@@ -21,7 +21,7 @@ export default function PhonicsScoringNote() {
             built-in dictionary: <span className="font-semibold text-red-700">"lives"</span> →{" "}
             <code className="font-semibold text-gray-800">/l aɪ v z/</code>. Lead-in letters like{" "}
             <code className="font-semibold text-gray-800">z</code> or{" "}
-            <code className="font-semibold text-gray-800">s-</code> are practice only and are never scored.
+            <code className="font-semibold text-gray-800">s</code> are practice only and are never scored.
           </li>
           <li>
             <b>One piece per item.</b> The recording is split at the pauses:{" "}

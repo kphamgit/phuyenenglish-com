@@ -1,5 +1,5 @@
 import { fetchPhonicsPronounce, type PhonicsVideosMap } from "./phonicsClient";
-import { VOICELESS_MARKER, pronounceModeFor, type PhonicsVoice } from "./phonicsPrompt";
+import { itemVoiceFor, pronounceModeFor, VIET_SCHWA, type PhonicsVoice } from "./phonicsPrompt";
 
 // Plays a phonics string ("z, z, is", "s-, s-, miss") one sound after another: the student's Play
 // button and the teacher's "Play string" both use it, so they sound the same.
@@ -15,9 +15,12 @@ export const GAP_MS = 500;
 
 export const phonicsItem = (letter: string, voice: PhonicsVoice): PhonicsItem => ({ letter, voice, key: `${voice}:${letter}` });
 
-// An item: letters of any script, hyphens only between letters (PhonicsAnalyser's custom sounds such
-// as "sờ-v", from assets/phonics/words/custom_phonemes.json), then the optional voiceless marker.
-const ITEM = /^(\p{L}+(?:-\p{L}+)*)(-?)$/u;
+// An item: letters of any script, with a hyphen (a custom sound such as "sờ-v") or an apostrophe (a
+// contraction such as "he's", from PhonicsAnalyser's assets/phonics/contractions/) only between
+// letters, then the optional voiceless marker.
+const ITEM = /^(\p{L}+(?:[-']\p{L}+)*)(-?)$/u;
+// Vietnamese Phonics: a letter said with its schwa, "tờ" or "chờ" (any case, NFC).
+const VIET_ITEM = new RegExp(`^(\\p{L}+)${VIET_SCHWA}$`, "u");
 const PHONICS_DIGRAPHS = new Set(["ch", "sh", "th", "ng", "wh", "ph", "ck", "qu"]);
 
 export const isLetterOrDigraph = (item: string): boolean =>
@@ -58,20 +61,27 @@ export function findDefaultPhonicsVideo(
 
 // The teacher's input as Django's /api/phonics/send/ reads it: items separated by commas or spaces,
 // "-" at the end = voiceless whatever `voice` says ("s-"), a "-" inside is part of a custom sound
-// ("sờ-v"). NFC, as PhonicsAnalyser's lexicon keys are. Throws a message for an item it can't read.
+// ("sờ-v"). NFC, as PhonicsAnalyser's lexicon keys are. Vietnamese Phonics reads "tờ, bờ, chờ": each
+// plays letters/viet/clipped_to_schwa/<letter>.wav. Throws a message for an item it can't read.
 export function parsePhonicsString(text: string, voice: PhonicsVoice): PhonicsItem[] {
   return text
     .normalize("NFC")
+    .replace(/’/g, "'")
     .split(/[,\s]+/)
     .filter(Boolean)
     .map((token) => {
+      if (voice === "voiced_vietnamese") {
+        const viet = VIET_ITEM.exec(token.toLowerCase());
+        if (!viet) throw new Error(`"${token}": type a Vietnamese letter as it is said, e.g. tờ, bờ, chờ.`);
+        return phonicsItem(viet[1], "vietnamese_clipped");
+      }
       const match = ITEM.exec(token);
       if (!match) {
         throw new Error(
-          `"${token}": use letters only (a custom sound may have a "-" inside, e.g. sờ-v), with an optional "${VOICELESS_MARKER}" at the end for voiceless (e.g. s-).`,
+          `"${token}": use letters only, e.g. s, s, miss (a custom sound may have a "-" inside).`,
         );
       }
-      return phonicsItem(match[1].toLowerCase(), match[2] ? "voiceless" : voice);
+      return phonicsItem(match[1].toLowerCase(), itemVoiceFor(match[1], !!match[2], voice));
     });
 }
 

@@ -3,13 +3,13 @@ import { useWebSocket } from "../context/WebSocketContext";
 import type { WebSocketMessageProps } from "../shared/types";
 import { PlayButton } from "../shadowing/PlayButton";
 import {
-  VOICELESS_MARKER,
   itemVoices,
   loadPhonicsRecording,
   loadPhonicsResults,
   phonicsVoiceLabel,
   type PhonicsExercise,
   type PhonicsTake,
+  writtenItem,
 } from "./phonicsPrompt";
 
 // Teacher-only, at the bottom of the Phonics tab: each student's latest handed-in take of the
@@ -32,10 +32,10 @@ const soundClass = (s: TakeSound) =>
   : typeof s.passed === "boolean" ? (s.passed ? "text-green-700" : "text-red-700")
   : scoreClass(s.score);
 
-// The exercise as the teacher typed it: "-" on the items made voiceless against the dropdown.
+// The exercise as the teacher typed it: "-" only where it was needed ("s-", not "t-").
 const exerciseText = (e: PhonicsExercise) => {
   const voices = itemVoices(e);
-  return e.letters.map((l, i) => (voices[i] === "voiceless" && e.voice !== "voiceless" ? `${l}${VOICELESS_MARKER}` : l)).join(", ");
+  return e.letters.map((l, i) => writtenItem(l, voices[i], e.voice)).join(", ");
 };
 
 // `phonicsId`: the exercise just sent from this page; a new one reloads the list.

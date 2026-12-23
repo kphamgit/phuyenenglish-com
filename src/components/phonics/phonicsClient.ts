@@ -2,9 +2,9 @@ import api from "../../api";
 
 // "question": a sent exercise with a target sound, scored as a Phonics quiz question (Django's
 // question_as_drill: pass/fail per word, only the target sound decides).
-export type PhonicsDrillType = "single" | "repeat" | "word_drill" | "voiceless" | "voiceless_repeat" | "question";
+export type PhonicsDrillType = "single" | "repeat" | "word_drill" | "voiceless" | "voiceless_repeat" | "question" | "viet_clipped";
 export type PhonicsSingleMode = "auto" | "letter" | "word" | "letter_name";
-export type PhonicsPronounceMode = PhonicsSingleMode | "voiceless" | "viet";
+export type PhonicsPronounceMode = PhonicsSingleMode | "voiceless" | "viet" | "viet_clipped";
 
 /**
  * Raw microphone constraints required for accurate phonics & voiceless scoring.
@@ -292,13 +292,52 @@ export interface QuestionDrillResult {
   model_id: string;
 }
 
+// A take of Vietnamese letters clipped to a schwa ("tờ, bờ" sent as "t, b"), scored against
+// PhonicsAnalyser's letters/viet/clipped_to_schwa/ (viet_clipped_scorer): the clip score puts each
+// letter's vowel length and energy between the clipped recording (100) and the normal one (0),
+// and a clearly different consonant caps it.
+export interface VietClippedOccurrence {
+  index: number;
+  target: string;
+  score: number;
+  grade: string;
+  clip_score: number | null;
+  consonant_ok: boolean;
+  sounds_like: string | null;
+  target_similarity: number | null;
+  vowel_ms: number | null;
+  energy_ms: number | null;
+  reference_vowel_ms: number;
+  reference_energy_ms: number;
+  normal_vowel_ms: number;
+  normal_energy_ms: number;
+  feedback: string[];
+  start_ms: number;
+  end_ms: number;
+  missing: boolean;
+}
+
+export interface VietClippedResult {
+  drill_type: "viet_clipped";
+  target: string;
+  items: string[];
+  overall_score: number;
+  grade: string;
+  detected_count: number;
+  occurrences: VietClippedOccurrence[];
+  feedback: string[];
+  audio_duration_ms: number;
+  warnings?: string[];
+}
+
 export type PhonicsAttemptResult =
   | PhonicsSingleResult
   | PhonicsRepeatResult
   | WordDrillResult
   | VoicelessSingleResult
   | VoicelessRepeatResult
-  | QuestionDrillResult;
+  | QuestionDrillResult
+  | VietClippedResult;
 
 export interface PhonicsPhonemesResponse {
   target: string;
