@@ -40,6 +40,7 @@ export default function PlaygroundRecorder() {
                 hasTake={!!take}
                 onStart={record}
                 onStop={stop}
+                readyColor="red"
             />
             <p className="text-sm text-gray-700" aria-live="polite">
                 {recording ? "Recording… click the button again to stop and send it to your teacher."

@@ -64,7 +64,9 @@ export function sendLettersProblem(text: string): string | null {
   if (parts.length > SEND_MAX_ITEMS) return `At most ${SEND_MAX_ITEMS} letters and words.`;
   // One item alone must be a word: a letter or digraph is sent at least twice ("s, s").
   const only = parts.length === 1 ? parts[0].toLowerCase().replace(/-$/, "") : null;
-  if (only && isLetterOrDigraph(only)) return `“${only}”: a letter can’t be sent alone. Send it twice (${only}, ${only}) or send a word.`;
+  // "tờ" (Vietnamese Phonics) is the letter t ("đờ": đ).
+  const bare = only?.endsWith(VIET_SCHWA) ? only.slice(0, -VIET_SCHWA.length) : only;
+  if (only && bare && (isLetterOrDigraph(bare) || (bare !== only && [...bare].length === 1))) return `“${only}”: a letter can’t be sent alone. Send it twice (${only}, ${only}) or send a word.`;
   return null;
 }
 
@@ -97,10 +99,22 @@ export interface PhonicsPrompt {
   voice: PhonicsVoice; // the dropdown's choice
   show_letters?: boolean; // the teacher's "include letters/words": shown under the Play button
   video_id?: string | null; // the teacher's "Include video": a YouTube video ID, shown to the students
-  // The teacher's "Target sound": an IPA consonant of the words ("z"). The takes are then scored as a
-  // Phonics quiz question: only the words with it count, and only it decides (null/missing: none).
+  // The teacher's "Target sound": an IPA consonant of the words ("z"), or two ("s,z" for "bus, buzz,
+  // bus"). The takes are then scored as a Phonics quiz question: only the words with one count, and
+  // only it decides (null/missing: none). See targetSoundList.
   target_sound?: string | null;
+  // The teacher's "normalize volume": the students' takes are raised to full volume before they're
+  // scored (missing: off, as before).
+  normalize?: boolean;
 }
+
+// "s,z" -> ["s", "z"]; "z" -> ["z"]; null -> [].
+export const targetSoundList = (targetSound: string | null | undefined): string[] =>
+  (targetSound ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+// As the student and teacher read them: "/s/ and /z/".
+export const targetSoundsText = (targetSound: string | null | undefined): string =>
+  targetSoundList(targetSound).map((s) => `/${s}/`).join(" and ");
 
 // Each item's voicing.
 export const itemVoices = (prompt: PhonicsPrompt): PhonicsVoice[] =>
@@ -137,6 +151,7 @@ export async function sendPhonicsToStudents(
   showLetters = false,
   videoUrl = "",
   targetSound = "",
+  normalize = false,
 ): Promise<PhonicsPrompt> {
   const res = await api.post<PhonicsPrompt>("/api/phonics/send/", {
     letters,
@@ -144,6 +159,7 @@ export async function sendPhonicsToStudents(
     show_letters: showLetters,
     video_url: videoUrl.trim(),
     target_sound: targetSound,
+    normalize,
   });
   return res.data;
 }
@@ -177,6 +193,8 @@ export async function fetchTargetSounds(letters: string): Promise<TargetSoundCho
 export function phonicsDrillFor(prompt: PhonicsPrompt): PhonicsDrillType {
   if (prompt.target_sound) return "question";
   const voices = itemVoices(prompt);
+  // Vietnamese Phonics ("tờ, bờ"): against the clipped-to-schwa recordings, as Try it myself.
+  if (voices.every((v) => v === "vietnamese_clipped")) return "viet_clipped";
   const allVoiceless = voices.every((v) => v === "voiceless");
   const hasVoiceless = voices.some((v) => v === "voiceless");
   const several = prompt.letters.length > 1;
@@ -200,6 +218,9 @@ export function scorePhonicsTake(prompt: PhonicsPrompt, wav: Blob): Promise<Phon
       drillType: "question",
       targetSound: prompt.target_sound,
     });
+  }
+  if (voices.every((v) => v === "vietnamese_clipped")) {
+    return submitPhonicsAttempt({ audio: wav, target: prompt.letters.join(", "), drillType: "viet_clipped" });
   }
   const allVoiceless = voices.every((v) => v === "voiceless");
   const hasVoiceless = voices.some((v) => v === "voiceless");
@@ -256,7 +277,13 @@ export interface PhonicsTake {
     grade: string;
     feedback: string[];
     // counts/passed: a take with a target sound (counts false: practice). target_sound: its sound.
-    sounds: { target: string; score: number | null; grade: string; missing: boolean; counts?: boolean; passed?: boolean }[];
+    // target_heard: what was heard for it (the target, its voiceless partner, or "": dropped).
+    // model_heard: a hint, the speech model's guess when it was a different sound altogether.
+    sounds: {
+      target: string; score: number | null; grade: string; missing: boolean;
+      counts?: boolean; passed?: boolean; target_heard?: string; model_heard?: string;
+      target_sound?: string; // the word's own target sound, when the take had two
+    }[];
     target_sound?: string;
   } | null;
 }

@@ -12,6 +12,7 @@ import { RISING_TONE_ENABLED, type ShadowingResult } from "./evaluation";
 
 interface Exercise {
     shadowing_id: string;
+    mode?: "shadowing" | "speaking"; // missing on exercises sent before it existed: shadowing
     no_assessment?: boolean; // "No assessments": the recordings come in unscored
     sentence: string;
     voice: string;
@@ -39,7 +40,8 @@ async function loadRecording(takeId: number): Promise<string> {
 }
 
 // `shadowingId`: the exercise just sent from this page; a new one reloads the list.
-export default function ShadowingResults({ shadowingId }: { shadowingId?: string }) {
+// `mode`: the tab's (Shadowing or Speaking); the latest exercise is shown only when it was sent that way.
+export default function ShadowingResults({ shadowingId, mode = "shadowing" }: { shadowingId?: string; mode?: "shadowing" | "speaking" }) {
     const { eventEmitter } = useWebSocket();
     const [exercise, setExercise] = useState<Exercise | null>(null);
     // Latest result per student (any exercise; only the current exercise's are shown).
@@ -50,7 +52,8 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
     useEffect(() => {
         api.get("/api/shadowing/results/", { params: shadowingId ? { shadowing_id: shadowingId } : {} })
             .then((res) => {
-                setExercise(res.data.exercise);
+                const loaded = res.data.exercise as Exercise | null;
+                setExercise(loaded && (loaded.mode ?? "shadowing") === mode ? loaded : null);
                 setResults(Object.fromEntries((res.data.results as ShadowingResult[]).map((r) => [r.user_name, r])));
                 setError(null);
             })
@@ -58,7 +61,7 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
                 console.error("ShadowingResults: loading results failed:", err);
                 setError("Couldn't load the shadowing results.");
             });
-    }, [shadowingId]);
+    }, [shadowingId, mode]);
 
     useEffect(() => {
         const handleMessage = (data: WebSocketMessageProps) => {
@@ -90,7 +93,7 @@ export default function ShadowingResults({ shadowingId }: { shadowingId?: string
             <h4 className="font-bold">Student results</h4>
             {error && <p className="text-sm text-red-600">⚠️ {error}</p>}
             {!exercise ? (
-                <p className="text-sm text-gray-600">No shadowing exercise sent yet (in the last 24 hours).</p>
+                <p className="text-sm text-gray-600">No {mode === "speaking" ? "speaking" : "shadowing"} exercise sent yet (in the last 24 hours).</p>
             ) : (
                 <>
                     <p className="text-sm text-gray-700">

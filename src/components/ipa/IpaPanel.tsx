@@ -1,3 +1,4 @@
+import { sendButtonClass } from "../shared/sendButton";
 import { useEffect, useRef, useState } from "react";
 import { useRecorder } from "../shadowing/useRecorder";
 import IpaResults from "./IpaResults";
@@ -77,6 +78,9 @@ export default function IpaPanel() {
   const [configError, setConfigError] = useState<string | null>(null);
   const [preview, setPreview] = useState<IpaPreviewResponse | null>(null);
   const [showIpa, setShowIpa] = useState(true);
+  // Send To Students' "Normalize volume": the students' takes are raised to full volume before
+  // they're scored.
+  const [sendNormalize, setSendNormalize] = useState(false);
   const [includeVideo, setIncludeVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
   // "Include video" fills in the target's default video from PhonicsAnalyser's
@@ -153,8 +157,12 @@ export default function IpaPanel() {
   const [scoredWith, setScoredWith] = useState<{ wav: Blob; target: string; targetSound: string | null; at: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Test it myself's "Normalize volume": raise the take to full volume before scoring (off by
+  // default, as the students record; PhonicsAnalyser also rescales every take itself). Applies to
+  // the next recording.
+  const [normalizeAudio, setNormalizeAudio] = useState(false);
   const { recording, converting, take, error: recorderError, record, stop, reset } =
-    useRecorder({ normalize: false });
+    useRecorder({ normalize: normalizeAudio });
 
   const reloadConfig = () => {
     setConfigError(null);
@@ -237,7 +245,7 @@ export default function IpaPanel() {
     setSending(true);
     setSendMessage(null);
     try {
-      const sent = await sendIpaToStudents(t, showIpa, includeVideo ? videoUrl : "", chosenTarget);
+      const sent = await sendIpaToStudents(t, showIpa, includeVideo ? videoUrl : "", chosenTarget, sendNormalize);
       setSentId(sent.ipa_id);
       setSendMessage({
         ok: true,
@@ -375,7 +383,7 @@ export default function IpaPanel() {
         <button
           onClick={() => void sendToStudents()}
           disabled={!target.trim() || sending}
-          className={`${btnCls} bg-orange-600 hover:bg-orange-700`}
+          className={sendButtonClass(!!target.trim())}
         >
           {sending ? "Sending…" : "Send To Students"}
         </button>
@@ -390,6 +398,13 @@ export default function IpaPanel() {
         <label className="flex items-center gap-2 text-sm text-gray-800">
           <input type="checkbox" checked={showIpa} onChange={(e) => setShowIpa(e.target.checked)} />
           Show IPA text to students
+        </label>
+        <label
+          className="flex items-center gap-2 text-sm text-gray-800"
+          title="The students' recordings are raised to full volume before they are scored"
+        >
+          <input type="checkbox" checked={sendNormalize} onChange={(e) => setSendNormalize(e.target.checked)} />
+          Normalize volume
         </label>
         <label className="flex items-center gap-2 text-sm text-gray-800">
           <input type="checkbox" checked={includeVideo} onChange={(e) => setIncludeVideo(e.target.checked)} />
@@ -540,6 +555,18 @@ export default function IpaPanel() {
         >
           Stop
         </button>
+        <label
+          className="flex items-center gap-1.5 text-sm text-gray-700"
+          title="Raise the recording to full volume before it is scored (applies to the next recording; for the students' takes, use “Normalize volume” by Send To Students)"
+        >
+          <input
+            type="checkbox"
+            checked={normalizeAudio}
+            disabled={recording || converting}
+            onChange={(e) => setNormalizeAudio(e.target.checked)}
+          />
+          Normalize volume
+        </label>
         {recording && <span className="text-sm text-red-600 animate-pulse">Recording… say it, then Stop.</span>}
         {converting && <span className="text-sm text-gray-600">Preparing…</span>}
         {take && !recording && (

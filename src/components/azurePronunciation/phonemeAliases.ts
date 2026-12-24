@@ -51,3 +51,15 @@ export function formatPhoneme(phoneme: string, alphabet: "IPA" | "SAPI" = "IPA")
   if (withoutLength in PHONEME_ALIASES) return PHONEME_ALIASES[withoutLength];
   return trimmed;
 }
+
+/** What Azure heard for a word (Django's heard_word / heard_phonemes): the heard word ("ship" for a
+ * reference "sheep"), else its heard sounds ("/sh ɪ p/"), else the reference word (older results,
+ * or no phonemes). `differs`: heard otherwise than the reference word. */
+export function heardLabel(
+  w: { word: string; heard_word?: string | null; heard_phonemes?: string[] },
+  alphabet: "IPA" | "SAPI" = "IPA",
+): { text: string; differs: boolean } {
+  if (w.heard_word) return { text: w.heard_word, differs: w.heard_word.toLowerCase() !== w.word.toLowerCase() };
+  const sounds = (w.heard_phonemes ?? []).map((p) => formatPhoneme(p, alphabet)).join(" ");
+  return sounds ? { text: `/${sounds}/`, differs: true } : { text: w.word, differs: false };
+}

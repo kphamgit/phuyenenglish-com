@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import RecordButton from "../questions/RecordButton";
 import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
+import AzureWaveform from "../azurePronunciation/AzureWaveform";
+import type { AzureWordResult } from "../azurePronunciation/azurePronClient";
 import { useRecorder } from "../shadowing/useRecorder";
-import { type PhonicsAttemptResult, type QuestionDrillResult } from "./phonicsClient";
+import { type PhonicsAttemptResult, type QuestionDrillResult, type TargetSoundVerdict } from "./phonicsClient";
 import { loadPhonicsItems, phonicsItem, playPhonicsItems } from "./phonicsPlayer";
 import {
   canScore,
@@ -10,6 +13,8 @@ import {
   promptVoiceLabel,
   scorePhonicsTake,
   submitPhonicsTake,
+  targetSoundList,
+  targetSoundsText,
   writtenItem,
   type PhonicsPrompt,
 } from "./phonicsPrompt";
@@ -26,9 +31,9 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
   // The teacher's coaching video: bumped by "Watch the video" to (re)start it.
   const [videoPlayKey, setVideoPlayKey] = useState<number | undefined>(undefined);
 
-  // Raw takes (no loudness normalising), as the phonics scorer expects; the same as the teacher's
-  // Phonics tab.
-  const { recording, converting, take, error: recorderError, record: startRecording, stop, reset } = useRecorder({ normalize: false });
+  // Raw takes (no loudness normalising), unless the teacher sent the exercise with "normalize volume".
+  const { recording, converting, take, error: recorderError, record: startRecording, stop, reset } =
+    useRecorder({ normalize: !!prompt?.normalize });
   const [scoring, setScoring] = useState(false);
   const [result, setResult] = useState<PhonicsAttemptResult | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -139,6 +144,15 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
             {prompt.letters.map((l, i) => writtenItem(l, items[i].voice, prompt.voice)).join(", ")}
           </p>
         )}
+        {/* The teacher's Target sound(s): what the take is judged on. */}
+        {prompt.target_sound && (
+          <p className="m-0 text-base text-gray-800">
+            {targetSoundList(prompt.target_sound).length > 1 ? "Target sounds" : "Target sound"}:{" "}
+            {targetSoundList(prompt.target_sound).map((t) => (
+              <span key={t} className="mr-2 font-mono text-xl font-bold text-teal-800">/{t}/</span>
+            ))}
+          </p>
+        )}
         {failed && <p className="text-sm text-red-700">Couldn't load the sounds.</p>}
         {/* The teacher's "Include video": a coaching video for these sounds. */}
         {prompt.video_id && (
@@ -158,11 +172,20 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
         {result ? (
           <>
             <PhonicsResult result={result} several={several} />
+            {/* The take's waveform, as in the Azure check: each sound or word shaded by its score. */}
             {take && (
-              <label className="flex w-full items-center gap-3 text-sm text-gray-700">
-                Your recording
-                <audio key={take.url} src={take.url} controls className="min-w-0 flex-1" />
-              </label>
+              <div className="w-full text-left">
+                <AzureWaveform
+                  key={take.url}
+                  audioUrl={take.url}
+                  words={phonicsWaveformWords(result, prompt.show_letters ? prompt.letters.map((l, i) => writtenItem(l, items[i].voice, prompt.voice)) : null)}
+                  wordsHint={
+                    result.drill_type === "question" && result.target_sound
+                      ? `Each shaded part is one of your sounds or words. In each scored word, the coloured part is its target sound (${targetSoundsText(result.target_sound).replace(" and ", " or ")}), labelled with what was heard (green: good, red: wrong). Grey: not scored. `
+                      : "Each shaded part is one of your sounds or words, coloured by its score (grey: practice, not scored). "
+                  }
+                />
+              </div>
             )}
             <div className="flex flex-wrap items-center justify-center gap-3">
               {/* Once handed in, the take is final: no Retry. */}
@@ -188,24 +211,18 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                onClick={record}
-                disabled={recording || converting || scoring}
-                className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
-              >
-                {take ? "Record again" : "Record"}
-              </button>
-              <button
-                onClick={stop}
-                disabled={!recording}
-                className="px-4 py-2 rounded-md bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50"
-              >
-                Stop
-              </button>
+              <RecordButton
+                recording={recording}
+                canStart={!(converting || scoring)}
+                hasTake={!!take}
+                onStart={record}
+                onStop={stop}
+                blink
+              />
               {recording && (
                 <span className="flex items-center gap-2 text-sm text-red-600" role="status">
                   <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-                  Recording… {several ? "say the sounds in order, with a short pause between them" : "say the sound"}, then click Stop.
+                  Recording…, click to stop
                 </span>
               )}
               {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
@@ -232,6 +249,96 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
       </div>
     </div>
   );
+}
+
+// A take's sounds and words as the Azure waveform's "words": each one's place in the recording,
+// labelled and coloured by its score. `letters`: the items' names, when the teacher shows them
+// (otherwise they're numbered, so a listening exercise stays one). Lead-in letters of a chant and
+// the practice items of a target-sound exercise are grey (no score); a missing one isn't drawn.
+// With a target sound, in a scored word whose target sound PhonicsAnalyser placed, only the target
+// sound's part is coloured by the verdict and labelled with what was heard; the word is grey.
+function phonicsWaveformWords(result: PhonicsAttemptResult, letters: string[] | null): AzureWordResult[] {
+  if (!("occurrences" in result)) return [];
+  const chant = chantWordOccurrences(result) !== null;
+  return result.occurrences.flatMap((o, i) => {
+    if (o.missing || o.end_ms <= o.start_ms) return [];
+    const name = letters?.[i] ?? `${i + 1}`;
+    let score: number | null = o.score;
+    let label = `${name} · ${Math.round(o.score)}`;
+    if (result.drill_type === "question") {
+      const q = o as QuestionDrillResult["occurrences"][number];
+      score = q.counts ? (q.passed ? 100 : 0) : null;
+      const verdict = q.passed ? "✓" : "✗";
+      const targets = q.counts ? wordTargets(q, result.target_sound) : [];
+      const placed = targets.filter((t) => t.heard != null && t.span_ms);
+      if (placed.length > 0) {
+        return targetSoundParts(o.start_ms, o.end_ms, `${name} ${verdict}`, placed.map((t) => ({
+          span: t.span_ms as [number, number],
+          label: `/${t.heard || "–"}/`,
+          score: !t.passed ? 0 : t.status === "unclear" ? 70 : 100,
+        })));
+      }
+      // A wrong target sound shows what was heard ("is ✗ /s/"; "/–/": not heard).
+      const wrongHeard = targets
+        .filter((t) => t.heard != null && t.heard !== t.sound)
+        .map((t) => ` /${t.heard || "–"}/`)
+        .join("");
+      label = q.counts ? `${name} ${verdict}${wrongHeard}` : name;
+    } else if (chant && "mode" in o && o.mode !== "word") {
+      score = null;
+      label = name;
+    }
+    return [waveformPart(o.start_ms, o.end_ms, label, score)];
+  });
+}
+
+function waveformPart(startMs: number, endMs: number, label: string, score: number | null): AzureWordResult {
+  return {
+    word: label,
+    accuracy_score: score,
+    error_type: "None",
+    prosody_errors: [],
+    offset_ms: startMs,
+    duration_ms: endMs - startMs,
+    syllables: [],
+    phonemes: [],
+  };
+}
+
+// A scored word as overlapping parts: the whole word, grey, with its label ("is ✓"), and on top of
+// it each target sound's part, coloured by its verdict and labelled with what was heard ("/z/").
+// The waveform stacks the labels when they'd overlap.
+function targetSoundParts(
+  startMs: number,
+  endMs: number,
+  wordLabel: string,
+  sounds: { span: [number, number]; label: string; score: number }[],
+): AzureWordResult[] {
+  const parts = sounds.flatMap(({ span: [a, b], label, score }) => {
+    const s0 = Math.max(startMs, Math.min(a, endMs));
+    const s1 = Math.max(s0, Math.min(b, endMs));
+    return s1 > s0 ? [waveformPart(s0, s1, label, score)] : [];
+  });
+  if (parts.length === 0) {
+    return [waveformPart(startMs, endMs, `${wordLabel} ${sounds.map((t) => t.label).join(" ")}`, Math.min(...sounds.map((t) => t.score)))];
+  }
+  return [waveformPart(startMs, endMs, wordLabel, null), ...parts];
+}
+
+// A scored word's verdict per target sound. Older replies have only the word's flat target_* fields,
+// about the take's one target sound.
+function wordTargets(o: QuestionDrillResult["occurrences"][number], takeTarget: string | null | undefined): TargetSoundVerdict[] {
+  if (o.targets && o.targets.length > 0) return o.targets;
+  const sound = o.target_sound ?? (targetSoundList(takeTarget).length === 1 ? targetSoundList(takeTarget)[0] : null);
+  if (!sound) return [];
+  return [{
+    sound,
+    passed: o.passed,
+    status: o.target_status ?? null,
+    heard: o.target_heard ?? null,
+    model_heard: o.model_heard ?? null,
+    span_ms: o.target_span_ms ?? null,
+  }];
 }
 
 const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
@@ -315,10 +422,53 @@ function PhonicsResult({ result, several }: { result: PhonicsAttemptResult; seve
   );
 }
 
+// What was heard for the target sound(s) in one word: "/z/ ✓", "/s/ instead of /z/", "/z/ not heard".
+function HeardTargetSound({ o, takeTarget }: { o: QuestionDrillResult["occurrences"][number]; takeTarget: string }) {
+  if (o.missing) return <span className="text-gray-500">word not heard</span>;
+  const targets = wordTargets(o, takeTarget).filter((t) => t.heard != null);
+  if (targets.length === 0) return <span className="text-gray-500">–</span>;
+  return (
+    <>
+      {targets.map((t, i) => (
+        <span key={t.sound}>
+          {i > 0 && "; "}
+          <HeardSound t={t} />
+        </span>
+      ))}
+    </>
+  );
+}
+
+function HeardSound({ t }: { t: TargetSoundVerdict }) {
+  // The speech model's own guess, when it heard a different sound altogether: only a hint.
+  const hint = t.model_heard && (
+    <span className="ml-1 text-gray-500" title="The speech model's guess: a hint, not part of the score">
+      (it may have sounded like <span className="font-mono">/{t.model_heard}/</span>)
+    </span>
+  );
+  if (t.heard === "") return <span className="text-red-700">/{t.sound}/ not heard{hint}</span>;
+  if (t.heard !== t.sound) {
+    return (
+      <span className="text-red-700">
+        heard <b className="font-mono">/{t.heard}/</b> instead of <span className="font-mono">/{t.sound}/</span>
+        {hint}
+      </span>
+    );
+  }
+  return (
+    <span className={t.status === "unclear" ? "text-amber-700" : "text-green-700"}>
+      heard <b className="font-mono">/{t.heard}/</b> {t.status === "unclear" ? "(not very clear)" : "✓"}
+      {hint}
+    </span>
+  );
+}
+
 // A take of an exercise with a target sound: passed when every word with the sound passed. Only
-// those words are listed (numbered, so they stay hidden); the rest is practice.
+// those words are listed (numbered, so they stay hidden); the rest is practice. Each says what was
+// heard for the target sound.
 function TargetSoundResult({ result }: { result: QuestionDrillResult }) {
   const words = result.occurrences.filter((o) => o.counts);
+  const target = result.target_sound;
   return (
     <div className="flex w-full flex-col items-center gap-2">
       <p className={`m-0 text-3xl font-bold ${result.passed ? "text-green-700" : "text-red-700"}`}>
@@ -333,11 +483,21 @@ function TargetSoundResult({ result }: { result: QuestionDrillResult }) {
                 <td className={`border border-gray-300 px-3 py-1 ${o.passed ? "text-green-700" : "text-red-700"}`}>
                   {o.missing ? "not heard" : o.passed ? "passed" : "failed"}
                 </td>
+                {target && (
+                  <td className="border border-gray-300 px-3 py-1 text-left">
+                    <HeardTargetSound o={o} takeTarget={target} />
+                  </td>
+                )}
                 <td className="border border-gray-300 px-3 py-1 text-left text-gray-700">{o.feedback.join(" ")}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {words.length === 1 && target && (
+        <p className="m-0 text-lg">
+          <HeardTargetSound o={words[0]} takeTarget={target} />
+        </p>
       )}
       {words.length === 1 && words[0].feedback.length > 0 && (
         <p className="m-0 text-sm text-gray-800">{words[0].feedback.join(" ")}</p>

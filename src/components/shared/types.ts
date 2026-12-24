@@ -95,6 +95,8 @@ interface BaseWebSocketMessageProps {
   "phonics_result" |
   "ipa_prompt" |
   "ipa_result" |
+  "azure_prompt" |
+  "azure_result" |
   "REDIS_DATA" |
   "terminate_live_quiz";
   content: any;

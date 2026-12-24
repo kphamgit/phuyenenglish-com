@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { sendButtonClass } from "./shared/sendButton";
+import { useEffect, useId, useState } from "react";
 import api from "../api";
 import { toast } from "react-toastify";
 import SsmlConvertModal from "./chat/SsmlConvertModal";
@@ -133,7 +134,15 @@ const DEFAULT_VOICE: Record<Provider, string> = {
     elevenlabs: "River", google: chirp3Id("Charon"), google_neural: neural2Id("D"), polly: "Matthew",
 };
 
-export default function Shadowing() {
+// The teacher's Shadowing and Speaking tabs: one sentence, its reference audio and scoring options,
+// sent to the students. "shadowing": they hear the reference, then repeat it. "speaking": they say
+// the sentence on their own (no Play button, no pronunciation code or linking hints); the reference
+// still scores it. Each tab is its own instance, so their sentences and results are kept apart.
+export type SpeakingMode = "shadowing" | "speaking";
+
+export default function Shadowing({ mode }: { mode: SpeakingMode }) {
+    const ssmlLabelId = useId();
+    const helpId = useId();
     const [sentence, setSentence] = useState("");
     // Google Neural / Amazon Polly only: optional SSML for the reference audio (blank = speak the sentence).
     // Students still see, and are scored on, the reference sentence.
@@ -676,7 +685,7 @@ export default function Shadowing() {
         : (referenceReady || (connectedSpeechOnly && text !== "")) && !targetedMissing && !nothingChecked;
     // mode "speaking" (Send For Speaking): the same exercise, but the students get no Play button
     // (they say the sentence without hearing it); the reference is still used for scoring.
-    const sendToStudents = async (mode: "shadowing" | "speaking") => {
+    const sendToStudents = async () => {
         if (!canSend || sending) return;
         setSending(mode);
         setError(null);
@@ -706,7 +715,25 @@ export default function Shadowing() {
 
     return (
         <div className="bg-gray-200 p-3 rounded-md flex flex-col gap-3">
-            <h3 className="text-lg font-bold">Speaking</h3>
+            <h3 className="text-lg font-bold">{mode === "speaking" ? "Speaking" : "Shadowing"}</h3>
+            <p className="m-0 text-base text-red-800 leading-relaxed">
+                {mode === "shadowing" ? (
+                    <>
+                        Students listen to a model sentence and repeat it, copying its rhythm, stress, linking and
+                        melody. Choose or generate the reference audio, set what to check, then Send For Shadowing:
+                        the students get a ▶ Play button, the sentence (with its Vietnamese pronunciation code and
+                        linking hints), and Record / Get Score / Submit. Their takes are scored against your reference.
+                    </>
+                ) : (
+                    <>
+                        Students read a sentence and say it on their own, without hearing it first: does the student
+                        know how it sounds? Choose or generate the reference audio, set what to check, then Send For
+                        Speaking: the students get the sentence with its stress marks only (no ▶ Play button, no
+                        Vietnamese pronunciation code, no linking hints), and Record / Get Score / Submit. Their takes
+                        are still scored against your reference.
+                    </>
+                )}
+            </p>
             {/* Reference Audio: a sentence saved in S3, or a new one made with a TTS provider. */}
             <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
                 <legend className="px-1 text-sm font-semibold">Reference Audio</legend>
@@ -834,7 +861,7 @@ export default function Shadowing() {
                     {SSML_PROVIDERS.includes(provider) && (
                         <div className="flex flex-col gap-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <span id="ssml-label">SSML (optional, Google Neural and Amazon Polly only)</span>
+                                <span id={ssmlLabelId}>SSML (optional, Google Neural and Amazon Polly only)</span>
                                 <button
                                     type="button"
                                     onClick={addProsody}
@@ -871,7 +898,7 @@ export default function Shadowing() {
                                 </select>
                             </div>
                             <textarea
-                                aria-labelledby="ssml-label"
+                                aria-labelledby={ssmlLabelId}
                                 value={ssml}
                                 onChange={(e) => setSsml(e.target.value)}
                                 rows={2}
@@ -1352,12 +1379,12 @@ export default function Shadowing() {
                     type="button"
                     onClick={() => setShowHelp((v) => !v)}
                     aria-expanded={showHelp}
-                    aria-controls="scoring-help"
+                    aria-controls={helpId}
                     className="self-start px-3 py-1.5 rounded-md border border-blue-600 text-blue-700 hover:bg-blue-50 text-sm"
                 >
                     {showHelp ? "Hide help" : "Help: Connected Speech and Word Stress"}
                 </button>
-                {showHelp && <ScoringHelp onClose={() => setShowHelp(false)} />}
+                {showHelp && <ScoringHelp id={helpId} onClose={() => setShowHelp(false)} />}
             </div>
 
             {/* Send the reference, with the scoring options above, to the students. */}
@@ -1365,24 +1392,14 @@ export default function Shadowing() {
                 <legend className="px-1 text-sm font-semibold">Send to Students</legend>
                 <div className="flex flex-wrap items-center gap-3">
                     <button
-                        onClick={() => void sendToStudents("shadowing")}
+                        onClick={() => void sendToStudents()}
                         disabled={!canSend || sending !== null}
-                        className={`text-white bg-green-600 p-2 rounded-md hover:bg-green-800 ${
-                            !canSend || sending !== null ? "opacity-50 cursor-not-allowed" : ""
-                        }`}
+                        title={mode === "speaking"
+                            ? "The students see the sentence and record it, without hearing the reference audio."
+                            : "The students hear the reference audio, then repeat it."}
+                        className={sendButtonClass(canSend)}
                     >
-                        {sending === "shadowing" ? "Sending…" : "Send For Shadowing"}
-                    </button>
-                    {/* Same exercise, but the students don't hear the reference (no Play button). */}
-                    <button
-                        onClick={() => void sendToStudents("speaking")}
-                        disabled={!canSend || sending !== null}
-                        title="The students see the sentence and record it, without hearing the reference audio."
-                        className={`text-white bg-teal-600 p-2 rounded-md hover:bg-teal-800 ${
-                            !canSend || sending !== null ? "opacity-50 cursor-not-allowed" : ""
-                        }`}
-                    >
-                        {sending === "speaking" ? "Sending…" : "Send For Speaking"}
+                        {sending ? "Sending…" : mode === "speaking" ? "Send For Speaking" : "Send For Shadowing"}
                     </button>
                     <label
                         className="flex items-center gap-2 text-sm"
@@ -1528,9 +1545,53 @@ export default function Shadowing() {
             {error && <p className="text-red-600" role="alert">⚠️ {error}</p>}
 
             {/* Where the scores are listed for now (the section is self-contained, so it can move). */}
-            <ShadowingResults shadowingId={sentId} />
+            <ShadowingResults shadowingId={sentId} mode={mode} />
+            <ModeDifferences mode={mode} />
             {showSsmlModal && <SsmlConvertModal onClose={() => setShowSsmlModal(false)} />}
         </div>
+    );
+}
+
+// At the end of each tab: how Shadowing and Speaking differ, this tab's column first.
+function ModeDifferences({ mode }: { mode: SpeakingMode }) {
+    const rows: [string, string, string][] = [
+        ["The students hear the reference voice", "Yes: a ▶ Play button, then they repeat it", "No: they read the sentence and say it on their own"],
+        ["Vietnamese pronunciation code under the words", "Shown", "Hidden"],
+        ["Linking arches and helper words (Connected Speech)", "Shown", "Hidden"],
+        ["Stress marks on the sentence", "Shown", "Shown"],
+        ["Scoring", "Against your reference audio and the options above", "The same: the reference is still sent and used for scoring, only not played"],
+        ["No assessments", "The same in both: no Get Score, Submit hands the recording to you", "The same in both: no Get Score, Submit hands the recording to you"],
+        ["Best for", "Copying a model: rhythm, linking, melody", "Saying it unaided: does the student know it without hearing it first?"],
+    ];
+    const speakingFirst = mode === "speaking";
+    const [first, second] = speakingFirst ? ["Speaking (this tab)", "Shadowing"] : ["Shadowing (this tab)", "Speaking"];
+    const cell = "border border-gray-300 px-2 py-1 align-top";
+    return (
+        <section className="flex flex-col gap-2 rounded-md border border-gray-400 bg-white p-3 text-sm text-gray-800">
+            <h4 className="font-bold">Shadowing vs Speaking</h4>
+            <table className="w-full border-collapse text-left">
+                <thead>
+                    <tr className="bg-gray-100">
+                        <th className={cell}></th>
+                        <th className={cell}>{first}</th>
+                        <th className={cell}>{second}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map(([what, shadowing, speaking]) => (
+                        <tr key={what}>
+                            <td className={`${cell} font-semibold`}>{what}</td>
+                            <td className={cell}>{speakingFirst ? speaking : shadowing}</td>
+                            <td className={cell}>{speakingFirst ? shadowing : speaking}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            <p className="m-0 text-gray-600">
+                Each tab keeps its own sentence, reference and results. The students get only the latest exercise sent
+                from either tab.
+            </p>
+        </section>
     );
 }
 
@@ -1558,12 +1619,12 @@ function DoubleArrow({ className = "" }: { className?: string }) {
     );
 }
 
-function ScoringHelp({ onClose }: { onClose: () => void }) {
+function ScoringHelp({ id, onClose }: { id: string; onClose: () => void }) {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const h = "font-semibold text-gray-900";
     return (
         <section
-            id="scoring-help"
+            id={id}
             aria-label="How to adjust the scoring options"
             className="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-gray-800"
         >

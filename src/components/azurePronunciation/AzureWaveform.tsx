@@ -3,7 +3,7 @@ import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin from "wavesurfer.js/dist/plugins/regions.esm.js";
 import TimelinePlugin from "wavesurfer.js/dist/plugins/timeline.esm.js";
 import type { AzureWordResult } from "./azurePronClient";
-import { formatPhoneme } from "./phonemeAliases";
+import { formatPhoneme, heardLabel } from "./phonemeAliases";
 
 type OverlayMode = "words" | "phonemes" | "off";
 
@@ -18,6 +18,9 @@ interface AzureWaveformProps {
   words?: AzureWordResult[];
   phonemeAlphabet?: "IPA" | "SAPI";
   playSlice?: WaveformSlice | null;
+  // The line under the waveform about the word labels (default: Azure's heard words). Phonics
+  // passes its own, as its labels are its sounds and words.
+  wordsHint?: string;
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1] as const;
@@ -95,6 +98,7 @@ export default function AzureWaveform({
   words = [],
   phonemeAlphabet = "IPA",
   playSlice = null,
+  wordsHint = "Word labels show what Azure heard (each sound's top N-best guess), e.g. “ship” for “sheep”. ",
 }: AzureWaveformProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
@@ -190,11 +194,13 @@ export default function AzureWaveform({
       for (const w of words) {
         if (w.offset_ms == null || w.duration_ms == null || w.duration_ms <= 0) continue;
         const errPart = w.error_type !== "None" ? ` [${w.error_type.slice(0, 3)}]` : "";
+        // The word as heard ("ship" for a reference "sheep").
+        const label = heardLabel(w, phonemeAlphabet).text;
         regions.addRegion({
           start: w.offset_ms / 1000,
           end: (w.offset_ms + w.duration_ms) / 1000,
           color: regionColor(w.accuracy_score, w.error_type),
-          content: makeRegionLabel(`${w.word}${errPart}`),
+          content: makeRegionLabel(`${label}${errPart}`),
           drag: false,
           resize: false,
         });
@@ -322,6 +328,7 @@ export default function AzureWaveform({
 
       {hasTimedWords && overlayMode !== "off" && (
         <div className="text-[11px] text-gray-500">
+          {overlayMode === "words" && wordsHint}
           Click any shaded {overlayMode === "phonemes" ? "phoneme" : "word"} on the waveform (or a word/phoneme chip
           below) to play just that slice.
         </div>

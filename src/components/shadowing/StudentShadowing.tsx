@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import RecordButton from "../questions/RecordButton";
 import api from "../../api";
 import { EvaluationView } from "./EvaluationView";
 import { TargetedSentence } from "./TargetedSentence";
@@ -241,24 +242,18 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                 />
 
                 <div className="flex flex-wrap items-center justify-center gap-3">
-                    <button
-                        onClick={record}
-                        disabled={recording || converting || assessing || handIn !== "idle"}
-                        className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
-                    >
-                        {take ? "Record again" : "Record"}
-                    </button>
-                    <button
-                        onClick={stop}
-                        disabled={!recording}
-                        className="px-4 py-2 rounded-md bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50"
-                    >
-                        Stop
-                    </button>
+                    <RecordButton
+                      recording={recording}
+                      canStart={!(converting || assessing || handIn !== "idle")}
+                      hasTake={!!take}
+                      onStart={record}
+                      onStop={stop}
+                      blink
+                    />
                     {recording && (
                         <span className="flex items-center gap-2 text-sm text-red-600" role="status">
                             <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-                            Recording… say the sentence, then click Stop.
+                            Recording…, click to stop
                         </span>
                     )}
                     {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}

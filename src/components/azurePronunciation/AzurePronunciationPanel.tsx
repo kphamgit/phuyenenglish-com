@@ -1,10 +1,13 @@
+import { sendButtonClass } from "../shared/sendButton";
 import { useEffect, useRef, useState } from "react";
 import { toWav16kMono } from "../shared/wav";
 import { useRecorder } from "../shadowing/useRecorder";
+import AzureResults from "./AzureResults";
 import AzureWaveform, { type WaveformSlice } from "./AzureWaveform";
-import { formatPhoneme } from "./phonemeAliases";
+import { formatPhoneme, heardLabel } from "./phonemeAliases";
 import {
   assessAzurePronunciation,
+  sendAzureToStudents,
   fetchAzurePronunciationStatus,
   type AzurePhonemeResult,
   type AzurePronunciationResult,
@@ -112,6 +115,11 @@ export default function AzurePronunciationPanel() {
   const [enableProsody, setEnableProsody] = useState(true);
   const [enableMiscue, setEnableMiscue] = useState(true);
   const [normalizeAudio, setNormalizeAudio] = useState(true);
+  // Send to Students: the reference text and the settings above go to the students (Django's
+  // azure_pronunciation_send); their takes are scored with them and listed in Student results.
+  const [sending, setSending] = useState(false);
+  const [sendMessage, setSendMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sentId, setSentId] = useState<string | undefined>(undefined);
 
   const { recording, converting, take, error: recorderError, record, stop, reset } =
     useRecorder({ normalize: normalizeAudio });
@@ -206,6 +214,29 @@ export default function AzurePronunciationPanel() {
     }
   };
 
+  const handleSend = async () => {
+    if (!referenceText.trim() || sending) return;
+    setSending(true);
+    setSendMessage(null);
+    try {
+      const sent = await sendAzureToStudents({
+        reference_text: referenceText.trim(),
+        language,
+        granularity,
+        phoneme_alphabet: phonemeAlphabet,
+        enable_miscue: enableMiscue,
+        enable_prosody: enableProsody,
+        nbest_phoneme_count: 5,
+      });
+      setSentId(sent.azure_id);
+      setSendMessage({ ok: true, text: `Sent “${sent.reference_text}” to the students.` });
+    } catch (err) {
+      setSendMessage({ ok: false, text: errorText(err, "Sending") });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const inputCls = "border border-gray-300 rounded px-2 py-1 bg-white";
   const btnCls = "px-3 py-1.5 rounded text-white font-medium disabled:opacity-50";
   const shownError = error ?? recorderError;
@@ -280,6 +311,25 @@ export default function AzurePronunciationPanel() {
           placeholder="Type an English word, phrase, or sentence to read aloud…"
           className={`${inputCls} w-full text-sm`}
         />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleSend()}
+            disabled={!referenceText.trim() || sending}
+            title={!referenceText.trim() ? "Type the text the students should read first" : undefined}
+            className={sendButtonClass(!!referenceText.trim())}
+          >
+            {sending ? "Sending…" : "Send To Students"}
+          </button>
+          <span className="text-xs text-gray-500">
+            The students read this text aloud; their takes are scored with the settings below (as set when you send).
+          </span>
+          {sendMessage && (
+            <span className={`text-sm ${sendMessage.ok ? "text-green-700" : "text-red-700"}`}>
+              {sendMessage.ok ? "✓ " : "⚠️ "}{sendMessage.text}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Options */}
@@ -462,8 +512,21 @@ export default function AzurePronunciationPanel() {
                     <span className="text-xs font-semibold uppercase tracking-wide text-gray-500 mr-2">
                       Heard:
                     </span>
+                    {/* Azure's own transcript copies the reference text, so the heard words are
+                        rebuilt from each sound's top N-best guess (heardLabel). */}
                     <span className="text-gray-900 font-medium">
-                      {result.recognized_text || "(empty)"}
+                      {result.words.length > 0
+                        ? result.words
+                            .filter((w) => w.error_type !== "Omission")
+                            .map((w, i) => {
+                              const h = heardLabel(w, result.phoneme_alphabet);
+                              return (
+                                <span key={i} className={h.differs ? "text-red-700 font-semibold" : ""}>
+                                  {i > 0 ? " " : ""}{h.text}
+                                </span>
+                              );
+                            })
+                        : result.recognized_text || "(empty)"}
                     </span>
                   </div>
                   <div className="text-xs text-gray-500">
@@ -477,6 +540,7 @@ export default function AzurePronunciationPanel() {
                   <div className="flex flex-wrap gap-1.5">
                     {result.words.map((w, idx) => {
                       const canPlay = w.offset_ms != null && w.duration_ms != null && w.duration_ms > 0;
+                      const heard = heardLabel(w, result.phoneme_alphabet);
                       return (
                         <button
                           key={`${w.word}-${idx}`}
@@ -484,6 +548,7 @@ export default function AzurePronunciationPanel() {
                           disabled={!canPlay}
                           onClick={() => triggerSlice(w.offset_ms, w.duration_ms)}
                           title={
+                            (heard.differs ? `heard “${heard.text}” for “${w.word}” · ` : "") +
                             (w.error_type !== "None"
                               ? `${w.word}: ${w.error_type}`
                               : `${w.word}: ${w.accuracy_score != null ? Math.round(w.accuracy_score) : "—"}/100`) +
@@ -493,7 +558,13 @@ export default function AzurePronunciationPanel() {
                             canPlay ? "cursor-pointer hover:brightness-95" : "cursor-default"
                           } ${wordPillClass(w)}`}
                         >
-                          <span>{w.word}</span>
+                          {heard.differs ? (
+                            <span>
+                              {heard.text} <span className="text-xs font-normal opacity-70">for {w.word}</span>
+                            </span>
+                          ) : (
+                            <span>{w.word}</span>
+                          )}
                           {w.accuracy_score != null && w.error_type !== "Omission" && w.error_type !== "Insertion" && (
                             <span className="text-xs opacity-75">{Math.round(w.accuracy_score)}</span>
                           )}
@@ -523,6 +594,7 @@ export default function AzurePronunciationPanel() {
                       <thead>
                         <tr className="bg-gray-50 text-xs text-gray-600">
                           <th className={cellCls}>Word</th>
+                          <th className={cellCls}>Heard</th>
                           <th className={cellCls}>Score</th>
                           <th className={cellCls}>Status / Prosody</th>
                           {result.words.some((w) => w.syllables.length > 0) && (
@@ -546,6 +618,18 @@ export default function AzurePronunciationPanel() {
                                 <strong className={w.error_type === "Omission" ? "line-through text-gray-400" : ""}>
                                   {w.word}
                                 </strong>
+                              </td>
+                              <td className={cellCls}>
+                                {w.error_type === "Omission" ? (
+                                  <span className="text-xs text-gray-400">—</span>
+                                ) : (() => {
+                                  const heard = heardLabel(w, result.phoneme_alphabet);
+                                  return (
+                                    <span className={heard.differs ? "font-semibold text-red-700" : "text-gray-700"}>
+                                      {heard.text}
+                                    </span>
+                                  );
+                                })()}
                               </td>
                               <td className={`${cellCls} font-semibold ${scoreTextClass(w.accuracy_score)}`}>
                                 {w.accuracy_score != null ? Math.round(w.accuracy_score) : "—"}
@@ -660,6 +744,9 @@ export default function AzurePronunciationPanel() {
           </div>
         )}
       </fieldset>
+
+      {/* The students' takes of the sent text (StudentAzure in their Playground). */}
+      <AzureResults azureId={sentId} />
     </div>
   );
 }

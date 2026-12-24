@@ -11,7 +11,7 @@ import RecordButton from './RecordButton';
 // fail, and keeps the points under a one-time token; getAnswer() gives that token, so the quiz's
 // Submit counts the last checked take. Django also keeps every checked take (the recording and the
 // result) in S3 for the teacher to judge later (audios/student_phonics_question_recordings/). scoring_options (teacher app): target_sound, the sound that
-// decides, if any; listen_first, whether there's a Play button.
+// decides, or two ("s,z": each word is checked for its own, every scored word must pass); listen_first, whether there's a Play button.
 
 interface ItemResult {
   index: number;
@@ -21,10 +21,12 @@ interface ItemResult {
   missing: boolean;  // not heard
   tip: string | null;
   heard_phonemes: string[]; // what the app heard, as IPA sounds
+  target_sound?: string | null; // the word's own target sound (one of target_sound's)
+  targets?: { sound: string }[]; // each target sound the word was checked for (a word may have both)
 }
 
 interface Assessed {
-  target_sound: string | null;
+  target_sound: string | null; // "z", or two: "s,z"
   items: ItemResult[];
   feedback: string[];
   question_take: PhonicsQuestionTake;
@@ -104,6 +106,11 @@ export default function PhonicsQuestion({ question, ref }: { question: QuestionP
 
   const listenFirst = question.scoring_options?.listen_first !== false;
   const passed = result?.question_take.passed;
+  // With two target sounds, which one each scored word was checked for.
+  const twoTargets = !!result?.target_sound?.includes(',');
+  const wordTargets = (it: ItemResult) =>
+    (it.targets?.length ? it.targets.map((t) => t.sound) : it.target_sound ? [it.target_sound] : [])
+      .map((t) => `/${t}/`).join(' ');
 
   return (
     <div className="flex flex-col gap-3">
@@ -140,11 +147,12 @@ export default function PhonicsQuestion({ question, ref }: { question: QuestionP
           hasTake={!!take}
           onStart={record}
           onStop={stop}
+          blink
         />
         {recording && (
           <span className="flex items-center gap-2 text-sm text-red-600" role="status">
             <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-            Recording… say each one with a short pause between, then click the button again to stop.
+            Recording…, click to stop
           </span>
         )}
         {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
@@ -191,6 +199,7 @@ export default function PhonicsQuestion({ question, ref }: { question: QuestionP
                   <span className="text-gray-400" aria-hidden>•</span>
                 )}
                 <span className="font-bold text-teal-900">{it.target}</span>
+                {twoTargets && it.counts && wordTargets(it) && <span className="text-sm text-gray-500">{wordTargets(it)}</span>}
                 {!it.counts && <span className="text-sm text-gray-500">practice</span>}
                 {it.counts && !it.passed && (
                   <span className="text-sm text-gray-700">{it.tip ?? (it.missing ? 'Not heard.' : 'Try again.')}</span>

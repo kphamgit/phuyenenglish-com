@@ -34,6 +34,8 @@ import DictionaryLookup from "../components/DictionaryLookup";
 import StudentShadowing from "../components/shadowing/StudentShadowing";
 import type { ShadowingPrompt } from "../components/shadowing/evaluation";
 import StudentPhonics from "../components/phonics/StudentPhonics";
+import StudentAzure from "../components/azurePronunciation/StudentAzure";
+import type { AzurePrompt } from "../components/azurePronunciation/azurePronClient";
 import type { PhonicsPrompt } from "../components/phonics/phonicsPrompt";
 import StudentIpa from "../components/ipa/StudentIpa";
 import type { IpaPrompt } from "../components/ipa/ipaClient";
@@ -44,7 +46,7 @@ import PlaygroundRecorder from "../components/PlaygroundRecorder";
 type HomeTab = "playground" | "quizzes";
 
 // The teacher's live activities that are shown in Playground.
-type ActivityKind = "image" | "video" | "audio" | "text" | "shadowing" | "phonics" | "ipa";
+type ActivityKind = "image" | "video" | "audio" | "text" | "shadowing" | "phonics" | "ipa" | "azure";
 const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     image: "an image",
     video: "a video",
@@ -53,6 +55,7 @@ const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     shadowing: "a shadowing exercise",
     phonics: "phonics sounds to listen to",
     ipa: "an IPA training prompt",
+    azure: "a text to read aloud",
 };
 type Unseen = { kind: ActivityKind; toast: boolean };
 // What the current activity is called in the Accept toast ("…in place of the image").
@@ -64,6 +67,7 @@ const CURRENT_NAMES: Record<ActivityKind, string> = {
     shadowing: "your shadowing exercise",
     phonics: "the phonics sounds",
     ipa: "the IPA training prompt",
+    azure: "the text to read aloud",
 };
 // The content of live activities, by kind: what an arriving message brings.
 interface ActivityContent {
@@ -74,6 +78,7 @@ interface ActivityContent {
     shadowing?: ShadowingPrompt;
     phonics?: PhonicsPrompt;
     ipa?: IpaPrompt;
+    azure?: AzurePrompt;
 }
 // Activities held back while Playground shows another one, until the student accepts: the newest
 // one's kind (shown in the toast, opened on Accept) and the content of each held kind (all applied
@@ -91,12 +96,13 @@ interface SavedLiveActivities {
     shadowing: ShadowingPrompt | null;
     phonics: PhonicsPrompt | null;
     ipa: IpaPrompt | null;
+    azure: AzurePrompt | null;
     active: ActivityKind | null; // the activity Playground shows
     incoming: Incoming | null;
     unseen: Unseen[];
 }
 const NO_LIVE_ACTIVITIES: SavedLiveActivities = {
-    image: null, video: null, audio: null, text: null, markedWords: [], shadowing: null, phonics: null, ipa: null, active: null, incoming: null, unseen: [],
+    image: null, video: null, audio: null, text: null, markedWords: [], shadowing: null, phonics: null, ipa: null, azure: null, active: null, incoming: null, unseen: [],
 };
 const liveActivitiesKey = (name: string) => `live_activities:${name}`;
 
@@ -209,6 +215,8 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     const [phonicsPrompt, setPhonicsPrompt] = useState<PhonicsPrompt | null>(saved.phonics);
     // The IPA training prompt sent from the teacher's IPA Training tab (StudentIpa shows it).
     const [ipaPrompt, setIpaPrompt] = useState<IpaPrompt | null>(saved.ipa);
+    // A text to read aloud, sent from the teacher's Azure Pronunciation Check tab (StudentAzure).
+    const [azurePrompt, setAzurePrompt] = useState<AzurePrompt | null>(saved.azure);
     const [activeKind, setActiveKind] = useState<ActivityKind | null>(saved.active);
     const [incoming, setIncoming] = useState<Incoming | null>(saved.incoming);
     // What Playground is showing (the active activity, if it's still there: image, video and
@@ -220,7 +228,12 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         (activeKind === "text" && !!liveTextContent) ||
         (activeKind === "shadowing" && !!shadowingPrompt) ||
         (activeKind === "phonics" && !!phonicsPrompt) ||
-        (activeKind === "ipa" && !!ipaPrompt);
+        (activeKind === "ipa" && !!ipaPrompt) ||
+        (activeKind === "azure" && !!azurePrompt);
+    // An activity with its own Record button: the Playground microphone is hidden meanwhile, so
+    // there's one way to record (a take of the exercise isn't sent as a voice message by mistake).
+    const recordingActivity = showingActivity && (
+        activeKind === "shadowing" || activeKind === "phonics" || activeKind === "ipa" || activeKind === "azure");
 
     // What the message handler (subscribed once) needs to see of the current view.
     const viewRef = useRef({ homeTab, showingActivity, incoming });
@@ -240,6 +253,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         if (c.shadowing) setShadowingPrompt(c.shadowing);
         if (c.phonics) setPhonicsPrompt(c.phonics);
         if (c.ipa) setIpaPrompt(c.ipa);
+        if (c.azure) setAzurePrompt(c.azure);
     };
 
     // A live activity arrived with its content. While Playground (the open tab) shows an activity,
@@ -281,11 +295,12 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
             shadowing: shadowingPrompt,
             phonics: phonicsPrompt,
             ipa: ipaPrompt,
+            azure: azurePrompt,
             active: activeKind,
             incoming,
             unseen,
         });
-    }, [name, liveImageUrl, liveVideoUrl, liveAudioUrl, liveTextContent, liveTextMarkedWords, shadowingPrompt, phonicsPrompt, ipaPrompt, activeKind, incoming, unseen]);
+    }, [name, liveImageUrl, liveVideoUrl, liveAudioUrl, liveTextContent, liveTextMarkedWords, shadowingPrompt, phonicsPrompt, ipaPrompt, azurePrompt, activeKind, incoming, unseen]);
 
     const {eventEmitter, websocketRef} = useWebSocket();
 
@@ -359,6 +374,11 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         else if (data.message_type === "phonics_prompt") {
             // Letters or digraphs to listen to, sent from the teacher's Phonics tab.
             arrive("phonics", { phonics: data.content as PhonicsPrompt });
+            chimeAudioRef.current?.play().catch(() => {});
+        }
+        else if (data.message_type === "azure_prompt") {
+            // A text to read aloud, sent from the teacher's Azure Pronunciation Check tab.
+            arrive("azure", { azure: data.content as AzurePrompt });
             chimeAudioRef.current?.play().catch(() => {});
         }
         else if (data.message_type === "ipa_prompt") {
@@ -438,28 +458,18 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         return parts;
     };
 
+    // The levels, once on mount.
     useEffect(() => {
-        //console.log("Home component mounted, fetching levels...");
-        getLevels();
-    }, []);  // empty dependency array to run only once on mount
+        api
+            .get("/api/levels/")
+            .then((res) => setLevels(res.data as LevelProps[]))
+            .catch((err) => alert(err));
+    }, []);
 
     // The vocabulary review opens only from the "Vocabulary Review" button (no longer on login).
     // If a live quiz becomes active while it's open, close it.
-    useEffect(() => {
-        if (liveQuizId) setShowVocabReview(false);
-    }, [liveQuizId]);
-
-    const getLevels = () => {
-        //console.log("Fetching categories...");
-        api
-            .get("/api/levels/")
-            .then((res) => res.data)
-            .then((data) => {
-                setLevels(data as LevelProps[]);
-                //console.log("categories", data);
-            })
-            .catch((err) => alert(err));
-    };
+    // (Adjusted while rendering, not in an effect: no extra render with both shown.)
+    if (liveQuizId && showVocabReview) setShowVocabReview(false);
 
     // Listen for user logging out in other tabs. If that happends, reload this tab to reflect the logout state
     // which effectively logs out this tab as well and redirects to login page
@@ -665,11 +675,21 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                             prompt={ipaPrompt}
                             hidden={activeKind !== "ipa"}
                         />
+                        {/* Keyed by the text sent, so a new one starts clean. */}
+                        <StudentAzure
+                            key={azurePrompt?.azure_id ?? "none"}
+                            prompt={azurePrompt}
+                            hidden={activeKind !== "azure"}
+                        />
                         {/* The student's microphone, pinned to the bottom of Playground (mt-auto, in the
-                            panel's column): a recording goes to the teacher's Playground tab. */}
-                        <div className="mt-auto border-t border-cyan-400 pt-2">
-                            <PlaygroundRecorder />
-                        </div>
+                            panel's column): a recording goes to the teacher's Playground tab. Not while
+                            an activity with its own Record button is shown (unmounting it stops a
+                            recording in progress). */}
+                        {!recordingActivity && (
+                            <div className="mt-auto border-t border-cyan-400 pt-2">
+                                <PlaygroundRecorder />
+                            </div>
+                        )}
                     </div>
                     </>
                 }

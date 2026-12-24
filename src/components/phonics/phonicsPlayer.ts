@@ -2,7 +2,7 @@ import { fetchPhonicsPronounce, type PhonicsVideosMap } from "./phonicsClient";
 import { itemVoiceFor, pronounceModeFor, VIET_SCHWA, type PhonicsVoice } from "./phonicsPrompt";
 
 // Plays a phonics string ("z, z, is", "s-, s-, miss") one sound after another: the student's Play
-// button and the teacher's "Play string" both use it, so they sound the same.
+// button and the teacher's "Play" both use it, so they sound the same.
 
 export interface PhonicsItem {
   letter: string;

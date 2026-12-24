@@ -9,6 +9,8 @@ import {
   phonicsVoiceLabel,
   type PhonicsExercise,
   type PhonicsTake,
+  targetSoundList,
+  targetSoundsText,
   writtenItem,
 } from "./phonicsPrompt";
 
@@ -31,6 +33,19 @@ const soundClass = (s: TakeSound) =>
   s.counts === false || s.missing || s.score == null ? "text-gray-400"
   : typeof s.passed === "boolean" ? (s.passed ? "text-green-700" : "text-red-700")
   : scoreClass(s.score);
+
+// With a target sound: what was heard for it in a counted word, e.g. " · heard /s/". Empty for
+// practice, a word not heard, or when not known (takes scored before PhonicsAnalyser reported it).
+// Then the speech model's guess, as a hint, when it heard a different sound altogether.
+// `takeTarget`: the take's target sound(s) ("z" or "s,z"); a word's own is in s.target_sound.
+const heardText = (s: TakeSound, takeTarget: string | undefined) => {
+  const own = targetSoundList(takeTarget);
+  return heardFor(s, s.target_sound ?? (own.length === 1 ? own[0] : undefined));
+};
+const heardFor = (s: TakeSound, target: string | undefined) =>
+  !target || s.counts === false || s.missing || s.target_heard == null ? ""
+  : (s.target_heard === "" ? ` · /${target}/ not heard` : ` · heard /${s.target_heard}/`)
+    + (s.model_heard ? ` (model: /${s.model_heard}/?)` : "");
 
 // The exercise as the teacher typed it: "-" only where it was needed ("s-", not "t-").
 const exerciseText = (e: PhonicsExercise) => {
@@ -86,7 +101,9 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
         <>
           <p className="m-0 text-sm text-gray-700">
             “{exerciseText(exercise)}” · {phonicsVoiceLabel(exercise.voice)}
-            {exercise.target_sound && <> · target phoneme /{exercise.target_sound}/</>} · sent{" "}
+            {exercise.target_sound && (
+              <> · target {targetSoundList(exercise.target_sound).length > 1 ? "phonemes" : "phoneme"} {targetSoundsText(exercise.target_sound)}</>
+            )} · sent{" "}
             {new Date(exercise.sent_at).toLocaleTimeString()}
           </p>
           {rows.length === 0 ? (
@@ -134,6 +151,7 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
                             ? t.score.sounds.map((s, i) => (
                                 <span key={i} className={`mr-2 ${soundClass(s)}`}>
                                   {s.target || i + 1}: {soundText(s)}
+                                  {heardText(s, t.score?.target_sound)}
                                 </span>
                               ))
                             : "–"}

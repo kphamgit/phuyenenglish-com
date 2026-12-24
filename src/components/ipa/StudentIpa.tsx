@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import RecordButton from "../questions/RecordButton";
 import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
 import { useRecorder } from "../shadowing/useRecorder";
 import {
@@ -19,7 +20,7 @@ export default function StudentIpa({ prompt, hidden }: { prompt: IpaPrompt | nul
   const [videoPlayKey, setVideoPlayKey] = useState<number | undefined>(undefined);
 
   const { recording, converting, take, error: recorderError, record: startRecording, stop, reset } =
-    useRecorder({ normalize: false });
+    useRecorder({ normalize: !!prompt?.normalize }); // raw takes unless the teacher sent "Normalize volume"
   const [scoring, setScoring] = useState(false);
   const [result, setResult] = useState<IpaDrillResult | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -195,24 +196,18 @@ export default function StudentIpa({ prompt, hidden }: { prompt: IpaPrompt | nul
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                onClick={record}
-                disabled={recording || converting || scoring}
-                className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
-              >
-                {take ? "Record again" : "Record"}
-              </button>
-              <button
-                onClick={stop}
-                disabled={!recording}
-                className="px-4 py-2 rounded-md bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50"
-              >
-                Stop
-              </button>
+              <RecordButton
+                recording={recording}
+                canStart={!(converting || scoring)}
+                hasTake={!!take}
+                onStart={record}
+                onStop={stop}
+                blink
+              />
               {recording && (
                 <span className="flex items-center gap-2 text-sm text-red-600" role="status">
                   <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-                  Recording… {several ? "say each item with a short pause between them" : "say the sound or word"}, then click Stop.
+                  Recording…, click to stop
                 </span>
               )}
               {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}

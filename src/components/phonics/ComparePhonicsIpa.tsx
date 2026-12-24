@@ -165,7 +165,7 @@ export default function ComparePhonicsIpa() {
                   Requires <b>at least one word</b> + a Target phoneme (<span className="font-semibold text-red-700">"ease"</span>,{" "}
                   <span className="font-semibold text-red-700">"z, z, ease"</span>). Letters-only strings (
                   <span className="font-semibold text-red-700">"z, z, z"</span>) can be played aloud with{" "}
-                  <b>▶ Play string</b>, but can't be sent or scored.
+                  <b>▶ Play</b>, but can't be sent or scored.
                 </td>
                 <td className={tdCls}>
                   Single IPA sounds <b>are</b> allowed (<span className="font-semibold text-red-700">"iː"</span>,{" "}

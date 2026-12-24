@@ -1,7 +1,11 @@
+import IpaPanel from "../ipa/IpaPanel";
+import ComparePhonicsIpa from "./ComparePhonicsIpa";
+import { sendButtonClass } from "../shared/sendButton";
 import { useEffect, useRef, useState } from "react";
 import { useRecorder } from "../shadowing/useRecorder";
 import PhonicsResults from "./PhonicsResults";
 import PhonicsScoringNote from "./PhonicsScoringNote";
+import PhonicsTargetChecksNote from "./PhonicsTargetChecksNote";
 import { findDefaultPhonicsVideo, loadPhonicsItems, parsePhonicsString, playPhonicsItems } from "./phonicsPlayer";
 import {
   fetchPhonicsHealth,
@@ -32,6 +36,8 @@ import {
   type PhonicsDropdownVoice,
   type PhonicsPrompt,
   type TargetSoundChoice,
+  targetSoundList,
+  targetSoundsText,
 } from "./phonicsPrompt";
 
 // The teacher's Phonics tab: send letters/words to the students (Django's /api/phonics/*, which
@@ -74,15 +80,19 @@ const errorText = (err: unknown, what: string) => {
   return `${what} failed: ${detail}`;
 };
 
-type PhonicsSubtab = "voiced_english" | "voiced_vietnamese";
+type PhonicsSubtab = PhonicsDropdownVoice | "ipa" | "compare";
 
 const SUBTABS: { value: PhonicsSubtab; label: string }[] = [
   { value: "voiced_english", label: "English Phonics" },
+  { value: "ipa", label: "IPA Training" },
   { value: "voiced_vietnamese", label: "Vietnamese Phonics" },
+  { value: "compare", label: "Compare Phonics/IPA" },
 ];
 
-// The teacher's Phonics tab: two subtabs, each a bench with its own voicing. Both stay mounted
-// (only hidden) so a string, a take and its score survive switching between them.
+// The teacher's Phonics tab: subtabs for the English and Vietnamese benches (each with its own
+// voicing), IPA Training and Compare Phonics/IPA. All stay mounted (only hidden) so a string, a take
+// and its score survive switching between them. The IPA and Compare panels have their own top
+// margin (they used to be tabs of their own), removed here by *:mt-0.
 export default function PhonicsPanel() {
   const [subtab, setSubtab] = useState<PhonicsSubtab>("voiced_english");
   return (
@@ -101,8 +111,10 @@ export default function PhonicsPanel() {
         ))}
       </div>
       {SUBTABS.map((t) => (
-        <div key={t.value} hidden={subtab !== t.value}>
-          <PhonicsBench voice={t.value} />
+        <div key={t.value} hidden={subtab !== t.value} className="*:mt-0">
+          {t.value === "ipa" ? <IpaPanel />
+            : t.value === "compare" ? <ComparePhonicsIpa />
+            : <PhonicsBench voice={t.value} />}
         </div>
       ))}
     </div>
@@ -110,7 +122,7 @@ export default function PhonicsPanel() {
 }
 
 // One subtab. English: letters, words and "-" voiceless letters, sent with a Target phoneme and
-// scored. Vietnamese: "tờ, bờ, chờ" (phonics/letters/viet/clipped_to_schwa/), for ▶ Play string
+// scored. Vietnamese: "tờ, bờ, chờ" (phonics/letters/viet/clipped_to_schwa/), for ▶ Play
 // only (sending and scoring need a Target phoneme, which only English words have).
 function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
   const sendVoice = voice;
@@ -125,6 +137,8 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
   const [sendLetters, setSendLetters] = useState("");
   // "include letters/words": the students see them under the Play button (off: listening only).
   const [sendShowLetters, setSendShowLetters] = useState(false);
+  // "normalize volume": the students' takes are raised to full volume before they're scored.
+  const [sendNormalize, setSendNormalize] = useState(false);
   // "Include video": a coaching video (an unlisted YouTube link, say) the students watch with the
   // sounds. Auto-fills from PhonicsAnalyser's assets/phonics/videos.json when the string has one
   // unique letter/digraph sound; can still be edited/overridden manually. Ticked, a link is required.
@@ -140,6 +154,8 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
   // take is scored as a Phonics quiz question: only words containing the target sound count, and
   // lead-in letters are practice only. Auto-selects the obvious sound when unambiguous.
   const [targetSound, setTargetSound] = useState("");
+  // An optional second target phoneme ("bus, buzz, bus": /s/ and /z/). Live sends only.
+  const [secondTarget, setSecondTarget] = useState("");
   const [soundChoices, setSoundChoices] = useState<{ letters: string; sounds: TargetSoundChoice[] } | null>(null);
   const targetSoundsWanted = sendVoice === "voiced_english" && !!sendLetters.trim() && !sendProblem;
   useEffect(() => {
@@ -168,8 +184,12 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
     : soundChoices?.letters !== sendLetters ? "Reading the sounds…"
     : targetChoices.length === 0 ? "Add a word with a consonant sound (e.g. ease): letters alone can't be sent or scored."
     : null;
-  const chosenTarget = targetChoices.some((c) => c.ipa === targetSound) ? targetSound : "";
-  // "Play string": the teacher hears the input as the students' Play button would play it. Clips are
+  const firstTarget = targetChoices.some((c) => c.ipa === targetSound) ? targetSound : "";
+  const chosenSecond =
+    firstTarget && secondTarget !== firstTarget && targetChoices.some((c) => c.ipa === secondTarget) ? secondTarget : "";
+  // What's sent and scored: "z", or "s,z" with a second one.
+  const chosenTarget = [firstTarget, chosenSecond].filter(Boolean).join(",");
+  // "Play": the teacher hears the input as the students' Play button would play it. Clips are
   // kept (by "voice:letter") for the next plays.
   const stringClips = useRef(new Map<string, string>());
   const [stringState, setStringState] = useState<"idle" | "loading" | "playing">("idle");
@@ -180,7 +200,11 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
   const [result, setResult] = useState<{ score: PhonicsAttemptResult; drill: PhonicsDrillType } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { recording, converting, take, error: recorderError, record, stop } = useRecorder({ normalize: false });
+  // Try it myself's "Normalize volume": raise the take to full volume before scoring (off by default,
+  // as the students record; PhonicsAnalyser also rescales every take itself). Applies to the next
+  // recording.
+  const [normalizeAudio, setNormalizeAudio] = useState(false);
+  const { recording, converting, take, error: recorderError, record, stop } = useRecorder({ normalize: normalizeAudio });
 
   const checkHealth = () => {
     setHealthError(null);
@@ -239,7 +263,8 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
 
   const sendToStudents = async () => {
     if (!sendLetters.trim() || sendProblem || sending) return;
-    if (!chosenTarget) {
+    // Vietnamese letters have no target phoneme: they're scored against the clipped-to-schwa recordings.
+    if (isEnglish && !chosenTarget) {
       setSendMessage({ ok: false, text: "Choose a Target phoneme first (at least one word is required)." });
       return;
     }
@@ -250,14 +275,16 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
     setSending(true);
     setSendMessage(null);
     try {
-      const sent = await sendPhonicsToStudents(sendLetters, sendVoice, sendShowLetters, sendIncludeVideo ? sendVideoUrl : "", chosenTarget);
+      const sent = isEnglish
+        ? await sendPhonicsToStudents(sendLetters, sendVoice, sendShowLetters, sendIncludeVideo ? sendVideoUrl : "", chosenTarget, sendNormalize)
+        : await sendPhonicsToStudents(sendLetters, sendVoice, sendShowLetters, "", "", sendNormalize);
       setSentId(sent.phonics_id);
       // As the teacher would write it: the dropdown's choice, and "-" on the items it made voiceless.
       const voices = itemVoices(sent);
       const items = sent.letters.map((l, i) => writtenItem(l, voices[i], sent.voice));
       setSendMessage({
         ok: true,
-        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.target_sound ? `, target phoneme /${sent.target_sound}/,` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
+        text: `Sent ${items.join(", ")} (${phonicsVoiceLabel(sent.voice)})${sent.target_sound ? `, target ${targetSoundList(sent.target_sound).length > 1 ? "phonemes" : "phoneme"} ${targetSoundsText(sent.target_sound)},` : ""}${sent.video_id ? " with the video" : ""} to the students.`,
       });
     } catch (err) {
       setSendMessage({ ok: false, text: errorText(err, "Sending") });
@@ -305,6 +332,8 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
 
   const input = "border border-gray-300 rounded px-2 py-1 bg-white";
   const button = "px-3 py-1.5 rounded text-white font-medium disabled:opacity-50";
+  // Something to send: the letters/words, written correctly, and (English) a target phoneme.
+  const sendReady = !!sendLetters.trim() && !sendProblem && (!isEnglish || !!chosenTarget);
   const scoreVietClipped = async () => {
     if (!take) return;
     let target: string;
@@ -356,14 +385,14 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
 
       <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
-        {isEnglish && <button
+        <button
           onClick={sendToStudents}
-          disabled={!sendLetters.trim() || !!sendProblem || !chosenTarget || sending}
-          title={!chosenTarget ? "Choose a Target phoneme first (requires at least one word)" : undefined}
-          className={`${button} bg-orange-600 hover:bg-orange-700`}
+          disabled={!sendReady || sending}
+          title={isEnglish && !chosenTarget ? "Choose a Target phoneme first (requires at least one word)" : undefined}
+          className={sendButtonClass(sendReady)}
         >
           {sending ? "Sending…" : "Send To Students"}
-        </button>}
+        </button>
         <input
           value={sendLetters}
           onChange={(e) => { setSendLetters(e.target.value); setResult(null); }}
@@ -377,7 +406,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
           disabled={!sendLetters.trim() || !!sendProblem || stringState !== "idle"}
           className={`${button} bg-teal-600 hover:bg-teal-700`}
         >
-          {stringState === "loading" ? "Loading…" : stringState === "playing" ? "Playing…" : "▶ Play string"}
+          {stringState === "loading" ? "Loading…" : stringState === "playing" ? "Playing…" : "▶ Play"}
         </button>
         {sendProblem ? (
           <span className="text-sm text-red-700" role="alert">{sendProblem}</span>
@@ -408,6 +437,13 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
         <label className="flex items-center gap-2 text-sm text-gray-800">
           <input type="checkbox" checked={sendShowLetters} onChange={(e) => setSendShowLetters(e.target.checked)} />
           include letters/words
+        </label>
+        <label
+          className="flex items-center gap-2 text-sm text-gray-800"
+          title="The students' recordings are raised to full volume before they are scored"
+        >
+          <input type="checkbox" checked={sendNormalize} onChange={(e) => setSendNormalize(e.target.checked)} />
+          normalize volume
         </label>
         <label className="flex items-center gap-2 text-sm text-gray-800">
           <input
@@ -461,7 +497,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
         <label className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
           <b className="text-red-700">Target phoneme *</b>
           <select
-            value={chosenTarget}
+            value={firstTarget}
             onChange={(e) => { setTargetSound(e.target.value); setResult(null); }}
             disabled={!!targetSoundBlocked}
             className={`${input} disabled:opacity-50`}
@@ -473,15 +509,35 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
               </option>
             ))}
           </select>
+          {targetChoices.length > 1 && (
+            <select
+              value={chosenSecond}
+              onChange={(e) => { setSecondTarget(e.target.value); setResult(null); }}
+              disabled={!!targetSoundBlocked || !firstTarget}
+              aria-label="Second target phoneme"
+              title="Optional: a second sound to check, e.g. /s/ and /z/ in “bus, buzz, bus”"
+              className={`${input} disabled:opacity-50`}
+            >
+              <option value="">+ second phoneme (optional)</option>
+              {targetChoices.filter((c) => c.ipa !== firstTarget).map((c) => (
+                <option key={c.ipa} value={c.ipa}>
+                  /{c.ipa}/{c.hint ? ` ${c.hint}` : ""} (in {c.items.join(", ")})
+                </option>
+              ))}
+            </select>
+          )}
           {targetSoundBlocked && <span className="text-gray-500">{targetSoundBlocked}</span>}
         </label>
         <p className="m-0 text-sm text-gray-600 leading-relaxed">
           {chosenTarget ? (
             <>
-              Scored as a Phonics quiz question: <b>only words</b> with <b>/{chosenTarget}/</b> get scored (pass or
-              fail). A word fails when /{chosenTarget}/ is dropped or said without voice (“eass” for “ease”).{" "}
+              Scored as a Phonics quiz question: <b>only words</b> with <b>{targetSoundsText(chosenTarget).replace(" and ", " or ")}</b>{" "}
+              get scored (pass or fail).{" "}
+              {chosenSecond
+                ? <>Each word is checked for its own target phoneme (e.g. /s/ in “bus”, /z/ in “buzz”); a word with both must get both right. </>
+                : <>A word fails when {targetSoundsText(chosenTarget)} is dropped or said without voice (“eass” for “ease”).{" "}</>}
               <b>Individual letters that appear with words (e.g. <span className="text-red-700">"z, z, his"</span>)
-              won't get scored</b> — they are practice only, along with any words without /{chosenTarget}/.
+              won't get scored</b> — they are practice only, along with any words without {targetSoundsText(chosenTarget).replace(" and ", " or ")}.
             </>
           ) : (
             <>
@@ -492,6 +548,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
             </>
           )}
         </p>
+        <PhonicsTargetChecksNote />
       </div>
       <p className="m-0 text-sm text-gray-600 leading-relaxed">
         Letters play from PhonicsAnalyser's phonics/letters/english/ (voiced/ or voiceless/), words from
@@ -509,12 +566,26 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
         items can't be sent.
       </p>
       <PhonicsScoringNote />
-      </>) : (
+      </>) : (<>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <label className="flex items-center gap-2 text-sm text-gray-800" title="Show the letters (e.g. tờ, bờ) to the students under the Play button">
+            <input type="checkbox" checked={sendShowLetters} onChange={(e) => setSendShowLetters(e.target.checked)} />
+            include letters/words
+          </label>
+          <label
+            className="flex items-center gap-2 text-sm text-gray-800"
+            title="The students' recordings are raised to full volume before they are scored"
+          >
+            <input type="checkbox" checked={sendNormalize} onChange={(e) => setSendNormalize(e.target.checked)} />
+            normalize volume
+          </label>
+        </div>
         <p className="m-0 text-sm text-gray-600 leading-relaxed">
           {PHONICS_VOICES.find((v) => v.value === "voiced_vietnamese")?.help} Type them separated by commas, then
-          press ▶ Play string to hear them.
+          press ▶ Play to hear them. Send To Students sends 2 to {SEND_MAX_ITEMS} letters (e.g. tờ, bờ):
+          the students listen, record, and are scored as in Try it myself below (short and light scores best).
         </p>
-      )}
+      </>)}
       </div>
       {/* Try it myself: record and score your own take. */}
       <fieldset className="flex flex-col gap-2 rounded-md border border-gray-400 p-3">
@@ -535,6 +606,18 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
         <button onClick={stop} disabled={!recording} className="px-3 py-1.5 rounded bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50">
           Stop
         </button>
+        <label
+          className="flex items-center gap-1.5 text-sm text-gray-700"
+          title="Raise the recording to full volume before it is scored (applies to the next recording; for the students' takes, use “normalize volume” by Send To Students)"
+        >
+          <input
+            type="checkbox"
+            checked={normalizeAudio}
+            disabled={recording || converting}
+            onChange={(e) => setNormalizeAudio(e.target.checked)}
+          />
+          Normalize volume
+        </label>
         {recording && <span className="text-sm text-red-600 animate-pulse">Recording… say it, then Stop.</span>}
         {converting && <span className="text-sm text-gray-600">Preparing…</span>}
         {take && !recording && (
@@ -679,7 +762,7 @@ function QuestionDetails({ r }: { r: QuestionDrillResult }) {
   return (
     <>
       <div className="text-gray-700">
-        Target phoneme /{r.target_sound}/ · {r.passed_count} of {r.counted} word{r.counted === 1 ? "" : "s"} passed · heard{" "}
+        Target {targetSoundList(r.target_sound).length > 1 ? "phonemes" : "phoneme"} {targetSoundsText(r.target_sound)} · {r.passed_count} of {r.counted} word{r.counted === 1 ? "" : "s"} passed · heard{" "}
         {r.detected_count} of {r.expected_count}
       </div>
       <table className="border-collapse bg-white">

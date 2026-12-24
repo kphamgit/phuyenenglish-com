@@ -267,9 +267,30 @@ export interface QuestionOccurrence {
   counts: boolean;
   passed: boolean;
   heard_phonemes: string[];
+  // The target sound's verdict, and what was heard for it: the target itself ("z"), its voiceless
+  // counterpart ("s", devoiced), "" (dropped), null/missing (not judged, or older replies).
+  target_status?: "good" | "unclear" | "devoiced" | "voiced" | "dropped" | "substituted" | null;
+  target_heard?: string | null;
+  // A hint: the speech model heard a different sound altogether in its place (e.g. "ð" for "z").
+  model_heard?: string | null;
+  // Where the target sound is in the recording, [start, end] ms (rough): for the waveform.
+  target_span_ms?: [number, number] | null;
+  // The word's own target sound, which the target_* fields are about (missing in older replies: the
+  // take's target_sound), and its verdict per target sound (a word may have both of two).
+  target_sound?: string | null;
+  targets?: TargetSoundVerdict[];
   start_ms: number;
   end_ms: number;
   feedback: string[];
+}
+
+export interface TargetSoundVerdict {
+  sound: string;
+  passed: boolean;
+  status: QuestionOccurrence["target_status"];
+  heard: string | null;
+  model_heard: string | null;
+  span_ms: [number, number] | null;
 }
 
 // PhonicsAnalyser's question result with the drills' fields added by Django: overall_score is the
@@ -277,7 +298,7 @@ export interface QuestionOccurrence {
 export interface QuestionDrillResult {
   drill_type: "question";
   target: string;
-  target_sound: string;
+  target_sound: string; // one IPA consonant ("z"), or two comma-separated ("s,z"): see targetSoundList
   passed: boolean;
   counted: number;
   passed_count: number;

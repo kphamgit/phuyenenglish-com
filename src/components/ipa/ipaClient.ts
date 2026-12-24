@@ -82,6 +82,9 @@ export interface IpaPrompt {
   // The teacher's "Target sound" (a vowel or a consonant of the items, e.g. "iː"): only that sound
   // is judged, and items without it are practice. Null/missing: every sound judged.
   target_sound?: string | null;
+  // The teacher's "Normalize volume": the students' takes are raised to full volume before they're
+  // scored (missing: off, as before).
+  normalize?: boolean;
 }
 
 export interface IpaExercise extends IpaPrompt {
@@ -152,12 +155,14 @@ export async function sendIpaToStudents(
   showIpa = true,
   videoUrl = "",
   targetSound = "",
+  normalize = false,
 ): Promise<IpaPrompt> {
   const res = await api.post<IpaPrompt>("/api/ipa/send/", {
     target: target.trim(),
     show_ipa: showIpa,
     video_url: videoUrl.trim(),
     target_sound: targetSound,
+    normalize,
   });
   return res.data;
 }

@@ -11,12 +11,10 @@ import DictionaryLookup from "../components/DictionaryLookup";
 import TeacherUtils from "../components/TeacherUtils";
 import Shadowing from "../components/Shadowing";
 import PhonicsPanel from "../components/phonics/PhonicsPanel";
-import ComparePhonicsIpa from "../components/phonics/ComparePhonicsIpa";
-import IpaPanel from "../components/ipa/IpaPanel";
 import AzurePronunciationPanel from "../components/azurePronunciation/AzurePronunciationPanel";
 import TeacherPlayground from "../components/TeacherPlayground";
 
-type TeacherTab = "control" | "playground" | "utils" | "shadowing" | "phonics" | "ipa" | "azure_pronunciation" | "compare_phonics_ipa";
+type TeacherTab = "control" | "playground" | "utils" | "shadowing" | "speaking" | "phonics" | "azure_pronunciation";
 
 function HomeTeacher() {
 
@@ -62,19 +60,16 @@ function HomeTeacher() {
                         Utils
                     </button>
                     <button className={tabClass("shadowing")} onClick={() => setActiveTab("shadowing")}>
+                        Shadowing
+                    </button>
+                    <button className={tabClass("speaking")} onClick={() => setActiveTab("speaking")}>
                         Speaking
                     </button>
                     <button className={tabClass("phonics")} onClick={() => setActiveTab("phonics")}>
                         Phonics
                     </button>
-                    <button className={tabClass("ipa")} onClick={() => setActiveTab("ipa")}>
-                        IPA Training
-                    </button>
                     <button className={tabClass("azure_pronunciation")} onClick={() => setActiveTab("azure_pronunciation")}>
                         Azure Pronunciation Check
-                    </button>
-                    <button className={tabClass("compare_phonics_ipa")} onClick={() => setActiveTab("compare_phonics_ipa")}>
-                        Compare Phonics/IPA
                     </button>
                     <div className="ml-auto pb-2">
                         <DictionaryLookup mode="teacher" />
@@ -88,10 +83,6 @@ function HomeTeacher() {
                     <TeacherUtils />
                 ) : activeTab === "phonics" ? (
                     <PhonicsPanel />
-                ) : activeTab === "ipa" ? (
-                    <IpaPanel />
-                ) : activeTab === "compare_phonics_ipa" ? (
-                    <ComparePhonicsIpa />
                 ) : null}
                 {/* Kept mounted (only hidden) so students' recordings arriving meanwhile aren't missed. */}
                 <div className={activeTab === "playground" ? "" : "hidden"}>
@@ -100,7 +91,10 @@ function HomeTeacher() {
                 {/* Kept mounted (only hidden) so a sentence, its reference audio and test recordings
                     survive switching tabs. */}
                 <div className={activeTab === "shadowing" ? "mt-[30px]" : "hidden"}>
-                    <Shadowing />
+                    <Shadowing mode="shadowing" />
+                </div>
+                <div className={activeTab === "speaking" ? "mt-[30px]" : "hidden"}>
+                    <Shadowing mode="speaking" />
                 </div>
                 {/* Kept mounted (only hidden) so reference text, recording and Azure scores survive switching tabs. */}
                 <div className={activeTab === "azure_pronunciation" ? "" : "hidden"}>

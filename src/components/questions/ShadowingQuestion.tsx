@@ -128,11 +128,12 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
           hasTake={!!take}
           onStart={record}
           onStop={stop}
+          blink
         />
         {recording && (
           <span className="flex items-center gap-2 text-sm text-red-600" role="status">
             <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-            Recording… say the sentence, then click the button again to stop.
+            Recording…, click to stop
           </span>
         )}
         {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
