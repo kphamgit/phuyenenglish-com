@@ -7,6 +7,7 @@ import {
   loadPhonicsRecording,
   loadPhonicsResults,
   phonicsVoiceLabel,
+  type PhonicsDropdownVoice,
   type PhonicsExercise,
   type PhonicsTake,
   targetSoundList,
@@ -53,8 +54,9 @@ const exerciseText = (e: PhonicsExercise) => {
   return e.letters.map((l, i) => writtenItem(l, voices[i], e.voice)).join(", ");
 };
 
-// `phonicsId`: the exercise just sent from this page; a new one reloads the list.
-export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
+// `phonicsId`: the exercise just sent from this subtab; a new one reloads the list. `voice`: the
+// subtab's (English or Vietnamese): before a send, it lists the latest exercise sent with it.
+export default function PhonicsResults({ phonicsId, voice }: { phonicsId?: string; voice: PhonicsDropdownVoice }) {
   const { eventEmitter } = useWebSocket();
   const [exercise, setExercise] = useState<PhonicsExercise | null>(null);
   // Latest take per student (any exercise; only the current exercise's are shown).
@@ -63,7 +65,7 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadPhonicsResults(phonicsId)
+    loadPhonicsResults(phonicsId, voice)
       .then((data) => {
         setExercise(data.exercise);
         setTakes(Object.fromEntries(data.results.map((t) => [t.user_name, t])));
@@ -73,7 +75,7 @@ export default function PhonicsResults({ phonicsId }: { phonicsId?: string }) {
         console.error("PhonicsResults: loading results failed:", err);
         setError("Couldn't load the phonics results.");
       });
-  }, [phonicsId]);
+  }, [phonicsId, voice]);
 
   useEffect(() => {
     const handleMessage = (data: WebSocketMessageProps) => {

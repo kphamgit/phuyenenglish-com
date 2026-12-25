@@ -303,9 +303,12 @@ export async function submitPhonicsTake(prompt: PhonicsPrompt, wav: Blob, result
   return res.data;
 }
 
-// Teacher only: the latest sent exercise (or `phonicsId`) and each student's latest take.
-export async function loadPhonicsResults(phonicsId?: string): Promise<{ exercise: PhonicsExercise | null; results: PhonicsTake[] }> {
-  const res = await api.get("/api/phonics/results/", { params: phonicsId ? { phonics_id: phonicsId } : {} });
+// Teacher only: the latest exercise sent with `voice` (or `phonicsId`) and each student's latest take.
+export async function loadPhonicsResults(
+  phonicsId: string | undefined,
+  voice: PhonicsDropdownVoice,
+): Promise<{ exercise: PhonicsExercise | null; results: PhonicsTake[] }> {
+  const res = await api.get("/api/phonics/results/", { params: phonicsId ? { phonics_id: phonicsId } : { voice } });
   return res.data;
 }
 

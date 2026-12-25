@@ -121,7 +121,7 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
         <p className="text-center text-sm italic text-gray-600">The sentence appears after your first try. Listen carefully.</p>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-4 w-full">
         <RecordButton
           recording={recording}
           canStart={!(converting || checking)}
@@ -129,14 +129,15 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
           onStart={record}
           onStop={stop}
           blink
-        />
-        {recording && (
-          <span className="flex items-center gap-2 text-sm text-red-600" role="status">
-            <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-            Recording…, click to stop
-          </span>
-        )}
-        {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
+        >
+          {recording && (
+            <span className="flex items-center gap-2 text-sm text-red-600" role="status">
+              <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
+              Recording…, click to stop
+            </span>
+          )}
+          {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
+        </RecordButton>
       </div>
 
       {take && !recording && (

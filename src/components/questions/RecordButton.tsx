@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FaMicrophone, FaStop } from 'react-icons/fa';
 
 // One round button that starts and stops a recording (quiz questions, the live activities, the
@@ -15,18 +16,24 @@ interface Props {
   blink?: boolean;
   // The colour when ready to record (the Playground microphone keeps red).
   readyColor?: 'green' | 'red';
+  // Shown to the right of the button ("Recording…", "Preparing…"); the button stays centred.
+  children?: ReactNode;
 }
 
 const BLINK = 'animate-[pulse_1s_cubic-bezier(0.4,0,0.6,1)_infinite] motion-reduce:animate-none';
 
-export default function RecordButton({ recording, canStart, hasTake, onStart, onStop, blink = false, readyColor = 'green' }: Props) {
+export default function RecordButton({ recording, canStart, hasTake, onStart, onStop, blink = false, readyColor = 'green', children }: Props) {
   const waiting = blink && !recording && !hasTake && canStart;
   const again = blink && !recording && hasTake && canStart;
   const label = recording ? 'Stop recording' : hasTake ? 'Record again' : 'Record';
   return (
-    <>
-      {waiting && <span className={`text-sm font-semibold text-green-700 ${BLINK}`}>Click to record →</span>}
-      {again && <span className="text-sm font-medium text-green-700">Click to record again →</span>}
+    // Three columns, the outer two equal, so the button sits in the middle of the row whatever
+    // the text on either side.
+    <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
+      <div className="flex justify-end text-right">
+        {waiting && <span className={`text-sm font-semibold text-green-700 ${BLINK}`}>Click to record →</span>}
+        {again && <span className="text-sm font-medium text-green-700">Click to record again →</span>}
+      </div>
       <button
         type="button"
         onClick={recording ? onStop : onStart}
@@ -39,6 +46,7 @@ export default function RecordButton({ recording, canStart, hasTake, onStart, on
       >
         {recording ? <FaStop /> : <FaMicrophone />}
       </button>
-    </>
+      <div className="flex flex-wrap items-center gap-3">{children}</div>
+    </div>
   );
 }

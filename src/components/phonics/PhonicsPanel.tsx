@@ -640,7 +640,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
       </fieldset>
 
       {/* The students' handed-in takes (Submit in their Phonics view). */}
-      {isEnglish && <PhonicsResults phonicsId={sentId} />}
+      <PhonicsResults phonicsId={sentId} voice={voice} />
     </div>
   );
 }
@@ -686,8 +686,8 @@ function ResultView({ result, drill }: { result: PhonicsAttemptResult; drill: Ph
   );
 }
 
-// Each clipped letter: its score, and its vowel length and energy weight against the clipped
-// recording's (the target) and the normal one's (the 0 end of the scale).
+// Each clipped letter: its score, and the length (scored) and energy (shown only) of its open "ờ"
+// against the clipped recording's (the target) and the normal one's (the 0 end of the scale).
 function VietClippedDetails({ r }: { r: VietClippedResult }) {
   return (
     <table className="border-collapse text-xs bg-white">
@@ -697,8 +697,8 @@ function VietClippedDetails({ r }: { r: VietClippedResult }) {
           <th className={cell}>Letter</th>
           <th className={cell}>Score</th>
           <th className={cell}>Consonant</th>
-          <th className={cell}>Energy ms (clipped / normal)</th>
-          <th className={cell}>Vowel ms (clipped / normal)</th>
+          <th className={cell}>“ờ” energy (clipped / normal)</th>
+          <th className={cell}>“ờ” ms, scored (clipped / normal)</th>
           <th className={cell}>Feedback</th>
         </tr>
       </thead>

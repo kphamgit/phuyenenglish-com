@@ -241,7 +241,7 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                     className="text-xl font-bold text-teal-900 leading-loose text-center"
                 />
 
-                <div className="flex flex-wrap items-center justify-center gap-3">
+                <div className="w-full">
                     <RecordButton
                       recording={recording}
                       canStart={!(converting || assessing || handIn !== "idle")}
@@ -249,14 +249,15 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                       onStart={record}
                       onStop={stop}
                       blink
-                    />
-                    {recording && (
-                        <span className="flex items-center gap-2 text-sm text-red-600" role="status">
-                            <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-                            Recording…, click to stop
-                        </span>
-                    )}
-                    {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
+                    >
+                      {recording && (
+                          <span className="flex items-center gap-2 text-sm text-red-600" role="status">
+                              <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
+                              Recording…, click to stop
+                          </span>
+                      )}
+                      {converting && <span className="text-sm text-gray-600">Preparing your recording…</span>}
+                    </RecordButton>
                 </div>
 
                 {take && !recording && (

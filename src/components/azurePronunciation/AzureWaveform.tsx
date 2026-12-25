@@ -21,6 +21,8 @@ interface AzureWaveformProps {
   // The line under the waveform about the word labels (default: Azure's heard words). Phonics
   // passes its own, as its labels are its sounds and words.
   wordsHint?: string;
+  // Students: just Play and the overlay; no time, speed or zoom controls.
+  simple?: boolean;
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1] as const;
@@ -98,6 +100,7 @@ export default function AzureWaveform({
   words = [],
   phonemeAlphabet = "IPA",
   playSlice = null,
+  simple = false,
   wordsHint = "Word labels show what Azure heard (each sound's top N-best guess), e.g. “ship” for “sheep”. ",
 }: AzureWaveformProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -252,6 +255,7 @@ export default function AzureWaveform({
             {playing ? "❚❚ Pause" : "▶ Play"}
           </button>
 
+          {!simple && (<>
           <span className="font-mono text-gray-600">
             {currentTime.toFixed(2)}s / {duration.toFixed(2)}s
           </span>
@@ -289,6 +293,7 @@ export default function AzureWaveform({
             />
             <span className="w-10 text-gray-500">{zoom === 0 ? "Fit" : `${zoom}px/s`}</span>
           </label>
+          </>)}
         </div>
 
         {hasTimedWords && (
@@ -304,7 +309,7 @@ export default function AzureWaveform({
                   onClick={() => {
                     setOverlayMode(mode);
                     // Phoneme regions are short (~40-150 ms), so auto-zoom in a bit when switching to them.
-                    if (mode === "phonemes" && zoom === 0) setZoom(220);
+                    if (mode === "phonemes" && zoom === 0 && !simple) setZoom(220);
                   }}
                   className={`rounded px-2 py-0.5 border capitalize disabled:opacity-40 ${
                     overlayMode === mode
