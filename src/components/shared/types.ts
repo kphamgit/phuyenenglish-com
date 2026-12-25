@@ -92,6 +92,7 @@ interface BaseWebSocketMessageProps {
   "shadowing_prompt" |
   "shadowing_result" |
   "phonics_prompt" |
+  "slow_speaking_prompt" |
   "phonics_result" |
   "ipa_prompt" |
   "ipa_result" |

@@ -9,13 +9,10 @@ import {
     DEFAULT_MELODY_MIN_SIMILARITY,
     LEGACY_STRESS_ENABLED,
     RISING_TONE_ENABLED,
-    type EvaluationResult,
 } from "./shadowing/evaluation";
-import { EvaluationView } from "./shadowing/EvaluationView";
 import { ReferenceAnalysisView, type ReferenceAnalysis, type ReferenceWordAnalysis } from "./shadowing/ReferenceAnalysisView";
 import ShadowingResults from "./shadowing/ShadowingResults";
 import { PlayButton } from "./shadowing/PlayButton";
-import { useRecorder } from "./shadowing/useRecorder";
 import { toWav16kMono, wavFileName } from "./shared/wav";
 
 // Teacher-only "Shadowing": generate a reference recording of a sentence with ElevenLabs
@@ -25,8 +22,6 @@ import { toWav16kMono, wavFileName } from "./shared/wav";
 // of the VoiceAnalyzer1 tab in p2p-voice-chat-admin (VoiceAnalyzerPanel.tsx).
 // "Send For Shadowing" (/api/shadowing/send/) shares the reference with the scoring options set
 // here; each student records themselves repeating it and VoiceAnalyzer_Claude scores them.
-// "Test it yourself" (/api/shadowing/test/) lets the teacher record and be scored the same way,
-// with the same options, without sending anything to the students.
 
 // "google_neural": Google's Neural2 voices, which (unlike Chirp 3 HD) accept SSML, e.g. exact
 // pauses with <break time="400ms"/>. Same /english/google_tts/ endpoint, which sends text that
@@ -40,7 +35,7 @@ const PROVIDER_TAG: Record<Provider, string> = { elevenlabs: "11L", google: "GG"
 const PROVIDER_NAME: Record<Provider, string> = {
     elevenlabs: "ElevenLabs", google: "Google Chirp 3 HD", google_neural: "Google Neural2", polly: "Amazon Polly",
 };
-// How a reference was made, sent with it (saved in test.json / the exercise as "tts"):
+// How a reference was made, sent with it (saved with the exercise as "tts"):
 // speed = the speed actually sent (null when the SSML's <prosody rate> set it; see ssmlRate).
 interface TtsInfo { provider: string; voice: string; speed: number | null; ssmlRate: string | null }
 const appendTts = (form: FormData, tts: TtsInfo) => {
@@ -219,7 +214,7 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     // Linking check (the service turns it on anyway when targeted words are given).
     const [strictConnectedSpeech, setStrictConnectedSpeech] = useState(false);
     // The linking check judges the targeted words' links, so with the box ticked it needs at least
-    // one (as in the p2p admin and phuyenenglish.net): Send and Score wait for it.
+    // one (as in the p2p admin and phuyenenglish.net): Send waits for it.
     const targetedMissing = strictConnectedSpeech && targetedWords.trim() === "";
     // How much of the reference's falling / rising pitch the student must reach. Lower = more lenient.
     const [fallMatchRatio, setFallMatchRatio] = useState(DEFAULT_FALL_MATCH_RATIO);
@@ -288,19 +283,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     // button; Submit sends their recording straight to the teacher's results (no evaluation).
     const [noAssessment, setNoAssessment] = useState(false);
 
-    // Teacher's own test take and its scores.
-    const recorder = useRecorder();
-    const [testing, setTesting] = useState(false);
-    const [testResult, setTestResult] = useState<EvaluationResult | null>(null);
-    const [testError, setTestError] = useState<string | null>(null);
-    // What the last score was made from (the files and the options as sent), so "Save to S3"
-    // keeps exactly that even if the sliders are moved afterwards.
-    const [scoredWith, setScoredWith] = useState<{
-        // reference null: a connected-speech-only test scored without one
-        reference: Blob | null; recording: Blob; sentence: string; voice: string; tts: TtsInfo | null; options: [string, string][];
-    } | null>(null);
-    const [savingTest, setSavingTest] = useState(false);
-    const [savedFolder, setSavedFolder] = useState<string | null>(null);
     // "Save sentence": keep a reference you like in the audio library (/api/shadowing/save_sentence/).
     // savedSentence remembers which reference (by its object URL) was saved, so it isn't saved twice.
     const [sentenceKeywords, setSentenceKeywords] = useState("");
@@ -527,76 +509,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
         const all = stressWordList.map((_, i) => i);
         form.append("stress_words_ipa", words ? wordMapFor(stressIpaList, all) : "");
         form.append("stress_words_viet", words ? wordMapFor(stressVietList, all) : "");
-    };
-
-    const recordTest = () => {
-        setTestResult(null);
-        setScoredWith(null);
-        setSavedFolder(null);
-        setTestError(null);
-        void recorder.record();
-    };
-
-    // Test it yourself needs the reference, except for a connected-speech-only test (see
-    // connectedSpeechOnly): then the recording is scored without one.
-    const canTest = referenceReady || (connectedSpeechOnly && text !== "");
-    const scoreTest = async () => {
-        if (!canTest || !recorder.take || testing || targetedMissing) return;
-        setTesting(true);
-        setTestError(null);
-        try {
-            const ref = reference && referenceReady ? reference : null;
-            const form = new FormData();
-            if (ref) form.append("reference_file", ref.blob, "reference.mp3");
-            form.append("recorded_file", recorder.take.wav, "recording.wav");
-            form.append("sentence", ref ? ref.sentence : text);
-            const options = new FormData();
-            appendOptions(options);
-            for (const [k, v] of options) form.append(k, v);
-            const res = await api.post("/api/shadowing/test/", form);
-            setTestResult(res.data as EvaluationResult);
-            setScoredWith({
-                reference: ref?.blob ?? null,
-                recording: recorder.take.wav,
-                sentence: ref ? ref.sentence : text,
-                voice: ref?.voice ?? "",
-                tts: ref?.tts ?? null,
-                options: [...options].map(([k, v]) => [k, String(v)]),
-            });
-            setSavedFolder(null);
-        } catch (err) {
-            console.error("Shadowing: test scoring failed:", err);
-            const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
-            setTestError(message ?? "Scoring the recording failed.");
-        } finally {
-            setTesting(false);
-        }
-    };
-
-    // Keeps the scored test (reference, recording, options, result) in its own new S3 folder,
-    // to re-run later (/api/shadowing/save_test/).
-    const saveTest = async () => {
-        if (!scoredWith || !testResult || savingTest) return;
-        setSavingTest(true);
-        setTestError(null);
-        try {
-            const form = new FormData();
-            if (scoredWith.reference) form.append("reference_file", scoredWith.reference, "reference.mp3");
-            form.append("recorded_file", scoredWith.recording, "recording.wav");
-            form.append("sentence", scoredWith.sentence);
-            form.append("voice", scoredWith.voice);
-            if (scoredWith.tts) appendTts(form, scoredWith.tts);
-            for (const [k, v] of scoredWith.options) form.append(k, v);
-            form.append("evaluation", JSON.stringify(testResult));
-            const res = await api.post("/api/shadowing/save_test/", form);
-            setSavedFolder(res.data.folder as string);
-        } catch (err) {
-            console.error("Shadowing: saving the test failed:", err);
-            const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
-            setTestError(message ? `Saving failed: ${message}` : "Saving the test to S3 failed.");
-        } finally {
-            setSavingTest(false);
-        }
     };
 
     // Keeps this reference sentence and its audio, searchable by its words and the keywords
@@ -1064,7 +976,7 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                 )}
             </fieldset>
 
-            {/* Scoring options (used by Send For Shadowing and Test it yourself), in two sections:
+            {/* Scoring options (used by Send For Shadowing), in two sections:
                 Connected Speech (the student's recording only) and Word Stress (uses the reference). */}
             <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
                 <legend className="px-1 text-sm font-semibold">Connected Speech</legend>
@@ -1446,101 +1358,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                 </p>
             </fieldset>
 
-            {/* The teacher records the sentence and is scored against the reference with the
-                options above (without one when only Connected Speech is checked). Nothing goes to
-                the students. */}
-            <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
-                <legend className="px-1 text-sm font-semibold">Test it yourself</legend>
-                <div className="flex flex-wrap items-center gap-3">
-                    <button
-                        onClick={recordTest}
-                        disabled={!canTest || recorder.recording || recorder.converting || testing}
-                        className="px-4 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {recorder.take ? "Record again" : "Record"}
-                    </button>
-                    <button
-                        onClick={recorder.stop}
-                        disabled={!recorder.recording}
-                        className="px-4 py-2 rounded-md bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        Stop
-                    </button>
-                    {recorder.recording && (
-                        <span className="flex items-center gap-2 text-sm text-red-600" role="status">
-                            <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-                            Recording… say the sentence, then click Stop.
-                        </span>
-                    )}
-                    {recorder.converting && <span className="text-sm text-gray-600">Preparing the recording…</span>}
-                    {!referenceReady && !connectedSpeechOnly && (
-                        <span className="text-sm text-gray-600">
-                            Choose or generate the reference first (not needed when only Connected Speech is checked).
-                        </span>
-                    )}
-                    {!referenceReady && connectedSpeechOnly && text !== "" && (
-                        <span className="text-sm text-gray-600">
-                            No reference voice: your recording is checked for Connected Speech (and pronunciation) only.
-                        </span>
-                    )}
-                </div>
-                {recorder.take && !recorder.recording && (
-                    <div className="flex flex-wrap items-center gap-3">
-                        <audio key={recorder.take.url} src={recorder.take.url} controls className="min-w-0 flex-1" />
-                        <button
-                            onClick={() => void scoreTest()}
-                            disabled={!canTest || testing || targetedMissing}
-                            className="px-4 py-2 rounded-md bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {testing ? "Scoring…" : "Score my recording"}
-                        </button>
-                        {targetedMissing && (
-                            <span className="text-sm text-red-700">
-                                Pick at least one connected word pair (Connected Speech), or untick Evaluate Connected Speech.
-                            </span>
-                        )}
-                    </div>
-                )}
-                {(recorder.error ?? testError) && (
-                    <p className="text-sm text-red-600" role="alert">⚠️ {recorder.error ?? testError}</p>
-                )}
-                {testResult && scoredWith && (
-                    <div className="flex flex-wrap items-center gap-3">
-                        <button
-                            onClick={() => void saveTest()}
-                            disabled={savingTest || savedFolder !== null}
-                            title="Keep the reference, your recording, the scoring options and this result in S3, to re-run the test later"
-                            className="px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {savingTest ? "Saving…" : savedFolder ? "Saved" : "Save to S3"}
-                        </button>
-                        <button
-                            onClick={() => downloadRecording(scoredWith.recording, scoredWith.sentence)}
-                            title="Download the recording you scored, as a WAV file"
-                            className="px-4 py-2 rounded-md bg-gray-600 hover:bg-gray-700 text-white"
-                        >
-                            Download WAV
-                        </button>
-                        {savedFolder ? (
-                            <span className="text-sm text-gray-700">
-                                Saved as <code className="bg-white px-1 rounded select-all">{savedFolder}</code>
-                                {scoredWith && <> · “{scoredWith.sentence}”</>}
-                            </span>
-                        ) : (
-                            <span className="text-sm text-gray-600">
-                                Saves {scoredWith.reference ? <>both the <strong>reference audio</strong> and </> : null}<strong>your recording</strong>, plus the sentence, scoring
-                                options and this result, in a new folder (nothing is overwritten).
-                            </span>
-                        )}
-                    </div>
-                )}
-                {testResult && (
-                    <div className="bg-white rounded-md p-3">
-                        <EvaluationView result={testResult} teacher />
-                    </div>
-                )}
-            </fieldset>
-
             {provider === "elevenlabs" && voicesError && <p className="text-sm text-red-600">⚠️ {voicesError}</p>}
             {error && <p className="text-red-600" role="alert">⚠️ {error}</p>}
 
@@ -1631,12 +1448,9 @@ function ScoringHelp({ id, onClose }: { id: string; onClose: () => void }) {
             <div className="flex items-start justify-between gap-3">
                 <p>
                     These settings decide how a recording is scored: <strong>Word Stress</strong> compares it with
-                    the reference; <strong>Connected Speech</strong> checks the student's recording on its own. They apply in two
-                    places: when you score your own recording with <strong>Test it yourself</strong>, and when you
-                    click <strong>Send For Shadowing</strong>. So a test shows you exactly how your students will be
-                    scored with the same settings. When you send, the settings are saved with that exercise.
-                    Changing them afterwards affects your next test and your next exercise, but not an exercise
-                    that's already been sent.
+                    the reference; <strong>Connected Speech</strong> checks the student's recording on its own. They
+                    apply when you click <strong>Send For Shadowing</strong>: the settings are saved with that exercise.
+                    Changing them afterwards affects your next exercise, but not an exercise that's already been sent.
                 </p>
                 <button type="button" onClick={onClose} className="text-blue-700 hover:underline whitespace-nowrap">
                     Close
@@ -1759,7 +1573,7 @@ function ScoringHelp({ id, onClose }: { id: string; onClose: () => void }) {
                     Checks that the student joins the targeted words to the next word smoothly (“is_a”,
                     “mother_is”), without a pause. It listens to the student's recording only: the reference voice
                     isn't compared. Only the targeted words and the word after each are checked, so
-                    with Evaluate Connected Speech ticked you need at least one targeted word: Send and Score wait
+                    with Evaluate Connected Speech ticked you need at least one targeted word: Send waits
                     until there is one.
                 </p>
                 <p className="mt-1">
@@ -1833,15 +1647,3 @@ function RatioSlider({
 
 // The small SSML helper buttons.
 const ssmlButton = "text-sm text-gray-700 bg-gray-300 px-2 py-0.5 rounded-md hover:bg-gray-400";
-
-// Saves the teacher's scored test recording (already a 16 kHz mono WAV) to the computer, named
-// after the sentence with "-my-recording" (e.g. "turn-it-off-my-recording.wav"), so it isn't
-// mistaken for the reference's WAV.
-function downloadRecording(wav: Blob, sentence: string) {
-    const url = URL.createObjectURL(wav);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = wavFileName(sentence).replace(/\.wav$/, "-my-recording.wav");
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}

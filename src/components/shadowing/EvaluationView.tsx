@@ -629,7 +629,7 @@ export function ContourChart({
 
 // A VoiceAnalyzer_Claude reply, readable: the scores, then the reference and the recording
 // compared item by item (the whole sentence, then each word), and the full reply.
-// teacher: the teacher's view (Test it yourself, the students' results), with teacher-only wording.
+// teacher: the teacher's view (the students' results), with teacher-only wording.
 // hideOverall: leave out the overall score (the students' results, which show the melody score instead).
 // student: the student's screen, only the whole-sentence table (words, without the ARPAbet / IPA
 // sounds), the linking of each targeted pair (LinkingList) and the melody of each stress word

@@ -10,6 +10,7 @@ import ScoreBoard from "./ScoreBoard";
 import DictionaryLookup from "../components/DictionaryLookup";
 import TeacherUtils from "../components/TeacherUtils";
 import Shadowing from "../components/Shadowing";
+import SpeakingPanel from "../components/SpeakingPanel";
 import PhonicsPanel from "../components/phonics/PhonicsPanel";
 import AzurePronunciationPanel from "../components/azurePronunciation/AzurePronunciationPanel";
 import TeacherPlayground from "../components/TeacherPlayground";
@@ -93,8 +94,9 @@ function HomeTeacher() {
                 <div className={activeTab === "shadowing" ? "mt-[30px]" : "hidden"}>
                     <Shadowing mode="shadowing" />
                 </div>
+                {/* Normal Speaking and Slow Speaking subtabs. */}
                 <div className={activeTab === "speaking" ? "mt-[30px]" : "hidden"}>
-                    <Shadowing mode="speaking" />
+                    <SpeakingPanel />
                 </div>
                 {/* Kept mounted (only hidden) so reference text, recording and Azure scores survive switching tabs. */}
                 <div className={activeTab === "azure_pronunciation" ? "" : "hidden"}>

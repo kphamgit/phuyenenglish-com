@@ -2,7 +2,6 @@ import IpaPanel from "../ipa/IpaPanel";
 import ComparePhonicsIpa from "./ComparePhonicsIpa";
 import { sendButtonClass } from "../shared/sendButton";
 import { useEffect, useRef, useState } from "react";
-import { useRecorder } from "../shadowing/useRecorder";
 import PhonicsResults from "./PhonicsResults";
 import PhonicsScoringNote from "./PhonicsScoringNote";
 import PhonicsTargetChecksNote from "./PhonicsTargetChecksNote";
@@ -10,41 +9,26 @@ import { findDefaultPhonicsVideo, loadPhonicsItems, parsePhonicsString, playPhon
 import {
   fetchPhonicsHealth,
   fetchPhonicsVideos,
-  submitPhonicsAttempt,
-  type PhonicsAttemptResult,
-  type PhonicsDrillType,
   type PhonicsHealthResponse,
-  type PhonicsRepeatResult,
-  type PhonicsSingleResult,
   type PhonicsVideosMap,
-  type QuestionDrillResult,
-  type VietClippedResult,
-  type VoicelessRepeatResult,
-  type WordDrillResult,
 } from "./phonicsClient";
 import {
   PHONICS_VOICES,
   SEND_MAX_ITEMS,
   fetchTargetSounds,
   itemVoices,
-  phonicsDrillFor,
   phonicsVoiceLabel,
-  scorePhonicsTake,
   sendLettersProblem,
   sendPhonicsToStudents,
   writtenItem,
   type PhonicsDropdownVoice,
-  type PhonicsPrompt,
   type TargetSoundChoice,
   targetSoundList,
   targetSoundsText,
 } from "./phonicsPrompt";
 
 // The teacher's Phonics tab: send letters/words to the students (Django's /api/phonics/*, which
-// forwards to VoiceAnalyzer's phonics pipeline), try the same string yourself and see the score,
-// and see the students' handed-in takes.
-
-const isRepeat = (d: PhonicsDrillType) => d === "repeat" || d === "word_drill" || d === "voiceless_repeat";
+// forwards to VoiceAnalyzer's phonics pipeline) and see the students' handed-in takes.
 
 const LEAD_LETTER_TO_IPA: Record<string, string[]> = {
   b: ["b"], c: ["k", "s"], ck: ["k"], ch: ["tʃ"], d: ["d"], f: ["f"], ph: ["f"],
@@ -130,7 +114,6 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
 
   const [health, setHealth] = useState<PhonicsHealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [scoring, setScoring] = useState(false);
   // Send To Students: letters, digraphs or words (e.g. "z, z, is") and how they should be sounded;
   // an item ending in "-" is voiceless whatever the dropdown says ("s-, s-, miss"). The outcome is
   // shown next to the button.
@@ -195,16 +178,6 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
   const [stringState, setStringState] = useState<"idle" | "loading" | "playing">("idle");
   // The exercise last sent from this page (reloads the student results at the bottom).
   const [sentId, setSentId] = useState<string | undefined>(undefined);
-  // Try it myself: the score of the teacher's own take of the Send To Students string, and the
-  // drill it was scored with (the one the students' takes get).
-  const [result, setResult] = useState<{ score: PhonicsAttemptResult; drill: PhonicsDrillType } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // Try it myself's "Normalize volume": raise the take to full volume before scoring (off by default,
-  // as the students record; PhonicsAnalyser also rescales every take itself). Applies to the next
-  // recording.
-  const [normalizeAudio, setNormalizeAudio] = useState(false);
-  const { recording, converting, take, error: recorderError, record, stop } = useRecorder({ normalize: normalizeAudio });
 
   const checkHealth = () => {
     setHealthError(null);
@@ -293,74 +266,10 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
     }
   };
 
-  // Try it myself: the take is scored against the Send To Students string, as a student's take of
-  // it would be (scorePhonicsTake).
-  // Vietnamese: "tờ, bờ" is scored as the clipped-to-schwa letters "t, b" (scoreVietClipped).
-  const score = async () => {
-    if (!take || scoring) return;
-    if (!isEnglish) return scoreVietClipped();
-    let prompt: PhonicsPrompt;
-    try {
-      const items = parsePhonicsString(sendLetters, sendVoice);
-      if (items.length === 0) {
-        setError("Type the letters or words in the Send To Students box first.");
-        return;
-      }
-      if (!chosenTarget) {
-        setError("Choose a Target phoneme first (at least one word is required).");
-        return;
-      }
-      prompt = {
-        phonics_id: "", letters: items.map((it) => it.letter), voices: items.map((it) => it.voice), voice: sendVoice,
-        target_sound: chosenTarget,
-      };
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      return;
-    }
-    setScoring(true);
-    setError(null);
-    setResult(null);
-    try {
-      setResult({ score: await scorePhonicsTake(prompt, take.wav), drill: phonicsDrillFor(prompt) });
-    } catch (err) {
-      setError(errorText(err, "Scoring"));
-    } finally {
-      setScoring(false);
-    }
-  };
-
   const input = "border border-gray-300 rounded px-2 py-1 bg-white";
   const button = "px-3 py-1.5 rounded text-white font-medium disabled:opacity-50";
   // Something to send: the letters/words, written correctly, and (English) a target phoneme.
   const sendReady = !!sendLetters.trim() && !sendProblem && (!isEnglish || !!chosenTarget);
-  const scoreVietClipped = async () => {
-    if (!take) return;
-    let target: string;
-    try {
-      const items = parsePhonicsString(sendLetters, sendVoice);
-      if (items.length === 0) {
-        setError("Type the Vietnamese letters first, e.g. tờ, bờ.");
-        return;
-      }
-      target = items.map((it) => it.letter).join(", ");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      return;
-    }
-    setScoring(true);
-    setError(null);
-    setResult(null);
-    try {
-      setResult({ score: await submitPhonicsAttempt({ audio: take.wav, target, drillType: "viet_clipped" }), drill: "viet_clipped" });
-    } catch (err) {
-      setError(errorText(err, "Scoring"));
-    } finally {
-      setScoring(false);
-    }
-  };
-
-  const shownError = error ?? recorderError;
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -395,7 +304,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
         </button>
         <input
           value={sendLetters}
-          onChange={(e) => { setSendLetters(e.target.value); setResult(null); }}
+          onChange={(e) => { setSendLetters(e.target.value); }}
           placeholder={isEnglish ? "e.g. z, z, is  or  s, s, miss" : "e.g. tờ, bờ, chờ"}
           aria-label={`Letters, digraphs or words to send, separated by commas, at most ${SEND_MAX_ITEMS}`}
           title={`Separate them with commas, at most ${SEND_MAX_ITEMS}`}
@@ -498,7 +407,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
           <b className="text-red-700">Target phoneme *</b>
           <select
             value={firstTarget}
-            onChange={(e) => { setTargetSound(e.target.value); setResult(null); }}
+            onChange={(e) => { setTargetSound(e.target.value); }}
             disabled={!!targetSoundBlocked}
             className={`${input} disabled:opacity-50`}
           >
@@ -512,7 +421,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
           {targetChoices.length > 1 && (
             <select
               value={chosenSecond}
-              onChange={(e) => { setSecondTarget(e.target.value); setResult(null); }}
+              onChange={(e) => { setSecondTarget(e.target.value); }}
               disabled={!!targetSoundBlocked || !firstTarget}
               aria-label="Second target phoneme"
               title="Optional: a second sound to check, e.g. /s/ and /z/ in “bus, buzz, bus”"
@@ -583,236 +492,13 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
         <p className="m-0 text-sm text-gray-600 leading-relaxed">
           {PHONICS_VOICES.find((v) => v.value === "voiced_vietnamese")?.help} Type them separated by commas, then
           press ▶ Play to hear them. Send To Students sends 2 to {SEND_MAX_ITEMS} letters (e.g. tờ, bờ):
-          the students listen, record, and are scored as in Try it myself below (short and light scores best).
+          the students listen, record, and are scored against the clipped-to-schwa recordings (short and light scores best).
         </p>
       </>)}
       </div>
-      {/* Try it myself: record and score your own take. */}
-      <fieldset className="flex flex-col gap-2 rounded-md border border-gray-400 p-3">
-      <legend className="px-1 text-lg font-semibold text-gray-800">Try it myself</legend>
-      <p className="m-0 text-sm text-gray-600">
-        {isEnglish
-          ? "Record the Send To Students string and score it as the students' takes are scored."
-          : "Record the letters above (e.g. tờ, bờ) and score them against the clipped-to-schwa recordings: short and light scores best, a full Vietnamese \"tờ\" or a swallowed \"ờ\" loses points."}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          onClick={() => { setResult(null); void record(); }}
-          disabled={recording || converting || scoring}
-          className={`${button} bg-red-600 hover:bg-red-700`}
-        >
-          {take ? "Record again" : "● Record"}
-        </button>
-        <button onClick={stop} disabled={!recording} className="px-3 py-1.5 rounded bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50">
-          Stop
-        </button>
-        <label
-          className="flex items-center gap-1.5 text-sm text-gray-700"
-          title="Raise the recording to full volume before it is scored (applies to the next recording; for the students' takes, use “normalize volume” by Send To Students)"
-        >
-          <input
-            type="checkbox"
-            checked={normalizeAudio}
-            disabled={recording || converting}
-            onChange={(e) => setNormalizeAudio(e.target.checked)}
-          />
-          Normalize volume
-        </label>
-        {recording && <span className="text-sm text-red-600 animate-pulse">Recording… say it, then Stop.</span>}
-        {converting && <span className="text-sm text-gray-600">Preparing…</span>}
-        {take && !recording && (
-          <>
-            <audio key={take.url} src={take.url} controls className="h-8" />
-            <button
-              onClick={score}
-              disabled={scoring || !sendLetters.trim() || (isEnglish && (!!sendProblem || !chosenTarget))}
-              title={isEnglish && !chosenTarget ? "Choose a Target phoneme first" : undefined}
-              className={`${button} bg-blue-600 hover:bg-blue-700`}
-            >
-              {scoring ? "Scoring…" : "Score it"}
-            </button>
-          </>
-        )}
-      </div>
-
-      {shownError && <p className="m-0 text-sm text-red-700">⚠️ {shownError}</p>}
-      {result && <ResultView result={result.score} drill={result.drill} />}
-      </fieldset>
-
       {/* The students' handed-in takes (Submit in their Phonics view). */}
       <PhonicsResults phonicsId={sentId} voice={voice} />
     </div>
   );
 }
 
-function Warnings({ list }: { list: string[] | undefined }) {
-  if (!list?.length) return null;
-  return (
-    <ul className="m-0 mt-1 pl-5 list-disc text-xs text-amber-700">
-      {list.map((w, i) => <li key={i}>{w}</li>)}
-    </ul>
-  );
-}
-
-const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
-const cell = "border border-gray-200 px-2 py-1 text-left align-top";
-
-// The score: the overall line and feedback, then the drill's own details.
-function ResultView({ result, drill }: { result: PhonicsAttemptResult; drill: PhonicsDrillType }) {
-  return (
-    <div className="flex flex-col gap-2 rounded border border-blue-200 bg-blue-50 p-3 text-sm">
-      <div>
-        <span className={`text-xl font-bold ${scoreClass(result.overall_score)}`}>{Math.round(result.overall_score)}</span>
-        <span className="text-gray-700"> / 100 · grade {result.grade}</span>
-        <span className="text-gray-500"> · {(result.audio_duration_ms / 1000).toFixed(1)} s of audio</span>
-      </div>
-      {result.feedback.length > 0 && (
-        <ul className="m-0 pl-5 list-disc text-gray-800">
-          {result.feedback.map((f, i) => <li key={i}>{f}</li>)}
-        </ul>
-      )}
-      <Warnings list={result.warnings} />
-
-      {drill === "single" && <SingleDetails r={result as PhonicsSingleResult} />}
-      {isRepeat(drill) && <RepeatDetails r={result as PhonicsRepeatResult | WordDrillResult | VoicelessRepeatResult} />}
-      {drill === "question" && <QuestionDetails r={result as QuestionDrillResult} />}
-      {drill === "viet_clipped" && <VietClippedDetails r={result as VietClippedResult} />}
-
-      <details>
-        <summary className="cursor-pointer text-xs text-gray-500">Raw reply</summary>
-        <pre className="m-0 mt-1 max-h-64 overflow-auto bg-white p-2 text-xs">{JSON.stringify(result, null, 2)}</pre>
-      </details>
-    </div>
-  );
-}
-
-// Each clipped letter: its score, and the length (scored) and energy (shown only) of its open "ờ"
-// against the clipped recording's (the target) and the normal one's (the 0 end of the scale).
-function VietClippedDetails({ r }: { r: VietClippedResult }) {
-  return (
-    <table className="border-collapse text-xs bg-white">
-      <thead>
-        <tr>
-          <th className={cell}>#</th>
-          <th className={cell}>Letter</th>
-          <th className={cell}>Score</th>
-          <th className={cell}>Consonant</th>
-          <th className={cell}>“ờ” energy (clipped / normal)</th>
-          <th className={cell}>“ờ” ms, scored (clipped / normal)</th>
-          <th className={cell}>Feedback</th>
-        </tr>
-      </thead>
-      <tbody>
-        {r.occurrences.map((o) => (
-          <tr key={o.index}>
-            <td className={cell}>{o.index}</td>
-            <td className={cell}>{o.target}ờ</td>
-            <td className={`${cell} font-semibold ${scoreClass(o.score)}`}>{Math.round(o.score)}</td>
-            <td className={cell}>{o.missing ? "—" : o.consonant_ok ? "✓" : `sounds like ${o.sounds_like}ờ`}</td>
-            <td className={cell}>{o.energy_ms ?? "—"} ({o.reference_energy_ms} / {o.normal_energy_ms})</td>
-            <td className={cell}>{o.vowel_ms ?? "—"} ({o.reference_vowel_ms} / {o.normal_vowel_ms})</td>
-            <td className={cell}>{o.feedback.join(" ")}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function SingleDetails({ r }: { r: PhonicsSingleResult }) {
-  const d = r.phonics_diagnostics;
-  return (
-    <>
-      <div className="text-gray-700">
-        Expected /{r.target_phonemes.join(" ")}/ · heard /{r.heard_phonemes.join(" ")}/
-      </div>
-      {r.phoneme_scores.length > 0 && (
-        <table className="border-collapse bg-white">
-          <thead>
-            <tr><th className={cell}>Sound</th><th className={cell}>Score</th><th className={cell}>Heard instead</th><th className={cell}>Note</th></tr>
-          </thead>
-          <tbody>
-            {r.phoneme_scores.map((p, i) => (
-              <tr key={i}>
-                <td className={cell}><strong>{p.phoneme}</strong> <span className="text-gray-500">{p.hint}</span></td>
-                <td className={`${cell} ${scoreClass(p.score)}`}>{Math.round(p.score)} <span className="text-gray-500">({p.status})</span></td>
-                <td className={cell}>{p.heard_instead ?? "—"}</td>
-                <td className={cell}>{p.feedback ?? ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {d && (
-        <div className="text-gray-700">
-          Letter sound: purity {Math.round(d.purity_score)}, length {Math.round(d.length_score)}
-          {d.heavy_vowel_detected && <span className="text-red-700"> · added vowel (“bờ”)</span>}
-          {d.vietnamese_habit_detected && <span className="text-red-700"> · Vietnamese habit</span>}
-          {d.coaching_tip && <div className="text-blue-900">💡 {d.coaching_tip}</div>}
-        </div>
-      )}
-    </>
-  );
-}
-
-// A take scored with a target sound: pass or fail per word, the rest practice.
-function QuestionDetails({ r }: { r: QuestionDrillResult }) {
-  const verdictClass = (o: QuestionDrillResult["occurrences"][number]) =>
-    !o.counts ? "text-gray-500" : o.passed ? "text-green-700" : "text-red-700";
-  return (
-    <>
-      <div className="text-gray-700">
-        Target {targetSoundList(r.target_sound).length > 1 ? "phonemes" : "phoneme"} {targetSoundsText(r.target_sound)} · {r.passed_count} of {r.counted} word{r.counted === 1 ? "" : "s"} passed · heard{" "}
-        {r.detected_count} of {r.expected_count}
-      </div>
-      <table className="border-collapse bg-white">
-        <thead>
-          <tr><th className={cell}>#</th><th className={cell}>Verdict</th><th className={cell}>Word score</th><th className={cell}>Heard</th><th className={cell}>Note</th></tr>
-        </thead>
-        <tbody>
-          {r.occurrences.map((o) => (
-            <tr key={o.index}>
-              <td className={cell}>{o.index} · {o.target}</td>
-              <td className={`${cell} ${verdictClass(o)}`}>{o.grade}</td>
-              <td className={cell}>{o.counts && !o.missing ? Math.round(o.score) : "—"}</td>
-              <td className={cell}>/{o.heard_phonemes.join(" ")}/</td>
-              <td className={cell}>{o.feedback.join(" ")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  );
-}
-
-function RepeatDetails({ r }: { r: PhonicsRepeatResult | WordDrillResult | VoicelessRepeatResult }) {
-  return (
-    <>
-      <div className="text-gray-700">
-        Heard {r.detected_count}
-        {r.expected_count != null && ` of ${r.expected_count}`}
-        {r.passed_count != null && ` · ${r.passed_count} passed`}
-      </div>
-      {r.occurrences.length > 0 && (
-        <table className="border-collapse bg-white">
-          <thead>
-            <tr><th className={cell}>#</th><th className={cell}>Score</th><th className={cell}>Heard</th><th className={cell}>At</th><th className={cell}>Note</th></tr>
-          </thead>
-          <tbody>
-            {r.occurrences.map((o) => (
-              <tr key={o.index}>
-                <td className={cell}>{o.index}{o.target ? ` · ${o.target}` : ""}</td>
-                <td className={`${cell} ${o.missing ? "text-gray-400" : scoreClass(o.score)}`}>
-                  {o.missing ? "missing" : `${Math.round(o.score)} (${o.grade})`}
-                </td>
-                <td className={cell}>/{o.heard_phonemes.join(" ")}/</td>
-                <td className={cell}>{(o.start_ms / 1000).toFixed(1)}–{(o.end_ms / 1000).toFixed(1)} s</td>
-                <td className={cell}>{o.feedback.join(" ")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </>
-  );
-}

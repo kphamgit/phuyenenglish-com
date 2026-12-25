@@ -193,7 +193,7 @@ export async function fetchTargetSounds(letters: string): Promise<TargetSoundCho
 export function phonicsDrillFor(prompt: PhonicsPrompt): PhonicsDrillType {
   if (prompt.target_sound) return "question";
   const voices = itemVoices(prompt);
-  // Vietnamese Phonics ("tờ, bờ"): against the clipped-to-schwa recordings, as Try it myself.
+  // Vietnamese Phonics ("tờ, bờ"): against the clipped-to-schwa recordings.
   if (voices.every((v) => v === "vietnamese_clipped")) return "viet_clipped";
   const allVoiceless = voices.every((v) => v === "voiceless");
   const hasVoiceless = voices.some((v) => v === "voiceless");

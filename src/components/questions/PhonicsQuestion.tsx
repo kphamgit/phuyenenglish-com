@@ -11,7 +11,8 @@ import RecordButton from './RecordButton';
 // fail, and keeps the points under a one-time token; getAnswer() gives that token, so the quiz's
 // Submit counts the last checked take. Django also keeps every checked take (the recording and the
 // result) in S3 for the teacher to judge later (audios/student_phonics_question_recordings/). scoring_options (teacher app): target_sound, the sound that
-// decides, or two ("s,z": each word is checked for its own, every scored word must pass); listen_first, whether there's a Play button.
+// decides, or two ("s,z": each word is checked for its own, every scored word must pass); listen_first, whether there's a Play button; normalize,
+// whether the take is raised to full volume before it's sent.
 
 interface ItemResult {
   index: number;
@@ -33,8 +34,10 @@ interface Assessed {
 }
 
 export default function PhonicsQuestion({ question, ref }: { question: QuestionProps; ref: React.Ref<ChildRef> }) {
-  // The sound as it is: raising the loudness would also raise the noise around soft sounds.
-  const { recording, converting, take, error: recorderError, record: startRecording, stop } = useRecorder({ normalize: false });
+  // The sound as it is (raising the loudness would also raise the noise around soft sounds), unless
+  // the teacher saved the question with "Normalize volume" (scoring_options.normalize), as Live Phonics.
+  const { recording, converting, take, error: recorderError, record: startRecording, stop } =
+    useRecorder({ normalize: question.scoring_options?.normalize === true });
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<Assessed | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);

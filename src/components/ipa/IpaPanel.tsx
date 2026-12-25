@@ -1,19 +1,15 @@
 import { sendButtonClass } from "../shared/sendButton";
 import { useEffect, useRef, useState } from "react";
-import { useRecorder } from "../shadowing/useRecorder";
 import IpaResults from "./IpaResults";
 import IpaScoringNote from "./IpaScoringNote";
 import IpaSyllablesNote from "./IpaSyllablesNote";
-import IpaSaveTest from "./IpaSaveTest";
 import {
   fetchIpaConfig,
   fetchIpaPreview,
   loadIpaItems,
   playIpaItems,
   sendIpaToStudents,
-  submitIpaAttempt,
   type IpaConfigResponse,
-  type IpaDrillResult,
   type IpaPreviewResponse,
 } from "./ipaClient";
 
@@ -46,8 +42,6 @@ const errorText = (err: unknown, what: string) => {
   return `${what} failed: ${detail}`;
 };
 
-const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
-const cell = "border border-gray-200 px-2 py-1 text-left align-top";
 
 interface TargetSoundChoice {
   ipa: string;
@@ -151,18 +145,9 @@ export default function IpaPanel() {
   const clipCache = useRef(new Map<string, string>());
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [playState, setPlayState] = useState<"idle" | "loading" | "playing">("idle");
-  const [busy, setBusy] = useState<"preview" | "score" | null>(null);
-  const [result, setResult] = useState<IpaDrillResult | null>(null);
-  // What `result` was scored with (the box and dropdown may change after), for "Save this test".
-  const [scoredWith, setScoredWith] = useState<{ wav: Blob; target: string; targetSound: string | null; at: number } | null>(null);
+  const [busy, setBusy] = useState<"preview" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Test it myself's "Normalize volume": raise the take to full volume before scoring (off by
-  // default, as the students record; PhonicsAnalyser also rescales every take itself). Applies to
-  // the next recording.
-  const [normalizeAudio, setNormalizeAudio] = useState(false);
-  const { recording, converting, take, error: recorderError, record, stop, reset } =
-    useRecorder({ normalize: normalizeAudio });
 
   const reloadConfig = () => {
     setConfigError(null);
@@ -258,25 +243,8 @@ export default function IpaPanel() {
     }
   };
 
-  const scoreTake = async () => {
-    const t = target.trim();
-    if (!take || !t) return;
-    setBusy("score");
-    setError(null);
-    setResult(null);
-    try {
-      setResult(await submitIpaAttempt(take.wav, t, undefined, chosenTarget));
-      setScoredWith({ wav: take.wav, target: t, targetSound: chosenTarget || null, at: Date.now() });
-    } catch (err) {
-      setError(errorText(err, "Scoring IPA"));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const inputCls = "border border-gray-300 rounded px-2 py-1 bg-white";
   const btnCls = "px-3 py-1.5 rounded text-white font-medium disabled:opacity-50";
-  const shownError = error ?? recorderError;
   const customAliasEntries = config ? Object.entries(config.aliases) : [];
 
   return (
@@ -309,9 +277,7 @@ export default function IpaPanel() {
             onClick={() => {
               setTarget(p);
               setPreview(null);
-              setResult(null);
               setError(null);
-              reset();
             }}
             className="px-2 py-0.5 rounded-full border border-violet-300 bg-violet-50 text-sm text-violet-900 hover:bg-violet-100"
           >
@@ -436,7 +402,7 @@ export default function IpaPanel() {
           <span className="text-xs text-gray-500">(optional)</span>
           <input
             value={targetSound}
-            onChange={(e) => { setTargetSound(e.target.value); setResult(null); }}
+            onChange={(e) => { setTargetSound(e.target.value); }}
             list="ipa-target-sounds"
             placeholder="e.g. z, ʃ, iː, ɪ, tʃ, θ, ð (optional)"
             aria-label="Target phoneme (optional)"
@@ -452,7 +418,7 @@ export default function IpaPanel() {
           {targetSound && (
             <button
               type="button"
-              onClick={() => { setTargetSound(""); setResult(null); }}
+              onClick={() => { setTargetSound(""); }}
               className="text-xs text-gray-600 underline"
             >
               Clear
@@ -461,7 +427,7 @@ export default function IpaPanel() {
         </label>
         {chosenTarget && soundsKnown && !chosenChoice && (
           <p className="m-0 text-sm text-amber-700">
-            None of the items has /{chosenTarget}/, so scoring and sending will be refused. The items' sounds:{" "}
+            None of the items has /{chosenTarget}/, so sending will be refused. The items' sounds:{" "}
             <span className="font-mono">{soundChoices.map((c) => `/${c.ipa}/`).join(" ")}</span>
           </p>
         )}
@@ -537,113 +503,7 @@ export default function IpaPanel() {
         </div>
       )}
 
-      {/* Test it myself: the teacher records the target and scores it. */}
-      <fieldset className="flex flex-col gap-2 rounded-md border border-gray-400 p-3">
-      <legend className="px-1 text-lg font-semibold text-gray-800">Test it myself</legend>
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          onClick={() => { setResult(null); void record(); }}
-          disabled={recording || converting || busy === "score"}
-          className={`${btnCls} bg-red-600 hover:bg-red-700`}
-        >
-          {take ? "Record again" : "● Record"}
-        </button>
-        <button
-          onClick={stop}
-          disabled={!recording}
-          className="px-3 py-1.5 rounded bg-gray-300 hover:bg-gray-400 text-gray-800 disabled:opacity-50"
-        >
-          Stop
-        </button>
-        <label
-          className="flex items-center gap-1.5 text-sm text-gray-700"
-          title="Raise the recording to full volume before it is scored (applies to the next recording; for the students' takes, use “Normalize volume” by Send To Students)"
-        >
-          <input
-            type="checkbox"
-            checked={normalizeAudio}
-            disabled={recording || converting}
-            onChange={(e) => setNormalizeAudio(e.target.checked)}
-          />
-          Normalize volume
-        </label>
-        {recording && <span className="text-sm text-red-600 animate-pulse">Recording… say it, then Stop.</span>}
-        {converting && <span className="text-sm text-gray-600">Preparing…</span>}
-        {take && !recording && (
-          <>
-            <audio key={take.url} src={take.url} controls className="h-8" />
-            <button
-              onClick={() => void scoreTake()}
-              disabled={busy !== null || !target.trim()}
-              className={`${btnCls} bg-violet-600 hover:bg-violet-700`}
-            >
-              {busy === "score" ? "Scoring…" : "Score it"}
-            </button>
-          </>
-        )}
-      </div>
-
-      {shownError && <p className="m-0 text-sm text-red-700">⚠️ {shownError}</p>}
-
-      {result && (
-        <div className="flex flex-col gap-2 rounded border border-violet-200 bg-violet-50 p-3 text-sm">
-          <div>
-            <span className={`text-xl font-bold ${scoreClass(result.overall_score)}`}>
-              {Math.round(result.overall_score)}
-            </span>
-            <span className="text-gray-700"> / 100 · {result.grade}</span>
-            <span className="text-gray-500"> · {(result.audio_duration_ms / 1000).toFixed(1)} s</span>
-          </div>
-          {result.feedback.length > 0 && (
-            <ul className="m-0 pl-5 list-disc text-gray-800">
-              {result.feedback.map((f, i) => <li key={i}>{f}</li>)}
-            </ul>
-          )}
-          {result.occurrences.length > 0 && (
-            <table className="border-collapse bg-white">
-              <thead>
-                <tr>
-                  <th className={cell}>Target</th>
-                  <th className={cell}>Canonical</th>
-                  <th className={cell}>Score</th>
-                  <th className={cell}>Heard</th>
-                  <th className={cell}>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.occurrences.map((o) => (
-                  <tr key={o.index}>
-                    <td className={cell}><strong>{o.target}</strong></td>
-                    <td className={`${cell} font-mono text-gray-600`}>/{o.phonemes.join(" ")}/</td>
-                    <td className={`${cell} ${o.missing ? "text-gray-400" : scoreClass(o.score)}`}>
-                      {o.missing ? "missing" : `${Math.round(o.score)} (${o.grade})`}
-                      {o.counts === false && <span className="text-gray-500"> · practice</span>}
-                    </td>
-                    <td className={`${cell} font-mono`}>/{o.heard_phonemes.join(" ")}/</td>
-                    <td className={cell}>{o.feedback.join(" ")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <details>
-            <summary className="cursor-pointer text-xs text-gray-500">Raw reply</summary>
-            <pre className="m-0 mt-1 max-h-64 overflow-auto bg-white p-2 text-xs">
-              {JSON.stringify(result, null, 2)}
-            </pre>
-          </details>
-          {scoredWith && (
-            <IpaSaveTest
-              key={scoredWith.at}
-              wav={scoredWith.wav}
-              target={scoredWith.target}
-              targetSound={scoredWith.targetSound}
-              result={result}
-            />
-          )}
-        </div>
-      )}
-      </fieldset>
+      {error && <p className="m-0 text-sm text-red-700">⚠️ {error}</p>}
 
       <IpaResults ipaId={sentId} />
     </div>

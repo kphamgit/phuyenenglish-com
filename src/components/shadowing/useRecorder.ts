@@ -3,9 +3,10 @@ import { toWav16kMono } from "../shared/wav";
 
 // Records the microphone and turns each take into a 16 kHz mono WAV (what VoiceAnalyzer_Claude
 // expects), raised to a normal loudness (see toWav16kMono's `normalize`).
-// Shared by the student's Shadowing panel, the teacher's "test it yourself" and the teacher's
-// Phonics tab, which passes normalize: false (raising the loudness would also raise the room noise
-// between the soft puffs of voiceless sounds, /p/, /s/, /sh/..., that the phonics scoring listens to).
+// Shared by every recorder in the app (Shadowing, Phonics, IPA, Slow Speaking, Azure). Phonics passes
+// normalize: false unless the teacher ticked "normalize volume" (raising the loudness would also raise
+// the room noise between the soft puffs of voiceless sounds, /p/, /s/, /sh/..., that the phonics
+// scoring listens to).
 // Adapted from p2p-voice-chat-admin (ReferenceRecorder.tsx).
 export function useRecorder({ normalize = true }: { normalize?: boolean } = {}) {
     const [recording, setRecording] = useState(false);

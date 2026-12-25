@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { useWebSocket } from "../context/WebSocketContext";
 import type { WebSocketMessageProps } from "../shared/types";
 import { PlayButton } from "../shadowing/PlayButton";
+import { isSlowSpeakingTake } from "../slowSpeaking/slowSpeakingClient";
 import {
   itemVoices,
   loadPhonicsRecording,
@@ -80,6 +81,8 @@ export default function PhonicsResults({ phonicsId, voice }: { phonicsId?: strin
   useEffect(() => {
     const handleMessage = (data: WebSocketMessageProps) => {
       if (data.message_type !== "phonics_result") return;
+      // Slow Speaking's takes come as "phonics_result" too (teacher only): they're not this tab's.
+      if (isSlowSpeakingTake(data.content)) return;
       const take = data.content as PhonicsTake;
       setTakes((prev) => ({ ...prev, [take.user_name]: take }));
     };

@@ -34,9 +34,11 @@ import DictionaryLookup from "../components/DictionaryLookup";
 import StudentShadowing from "../components/shadowing/StudentShadowing";
 import type { ShadowingPrompt } from "../components/shadowing/evaluation";
 import StudentPhonics from "../components/phonics/StudentPhonics";
+import StudentSlowSpeaking from "../components/slowSpeaking/StudentSlowSpeaking";
 import StudentAzure from "../components/azurePronunciation/StudentAzure";
 import type { AzurePrompt } from "../components/azurePronunciation/azurePronClient";
 import type { PhonicsPrompt } from "../components/phonics/phonicsPrompt";
+import type { SlowSpeakingPrompt } from "../components/slowSpeaking/slowSpeakingClient";
 import StudentIpa from "../components/ipa/StudentIpa";
 import type { IpaPrompt } from "../components/ipa/ipaClient";
 import { playWord } from "../components/shared/wordAudio";
@@ -46,7 +48,7 @@ import PlaygroundRecorder from "../components/PlaygroundRecorder";
 type HomeTab = "playground" | "quizzes";
 
 // The teacher's live activities that are shown in Playground.
-type ActivityKind = "image" | "video" | "audio" | "text" | "shadowing" | "phonics" | "ipa" | "azure";
+type ActivityKind = "image" | "video" | "audio" | "text" | "shadowing" | "phonics" | "slow_speaking" | "ipa" | "azure";
 const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     image: "an image",
     video: "a video",
@@ -54,6 +56,7 @@ const ACTIVITY_NAMES: Record<ActivityKind, string> = {
     text: "a message",
     shadowing: "a shadowing exercise",
     phonics: "phonics sounds to listen to",
+    slow_speaking: "a sentence to say slowly",
     ipa: "an IPA training prompt",
     azure: "a text to read aloud",
 };
@@ -66,6 +69,7 @@ const CURRENT_NAMES: Record<ActivityKind, string> = {
     text: "the message",
     shadowing: "your shadowing exercise",
     phonics: "the phonics sounds",
+    slow_speaking: "the sentence to say slowly",
     ipa: "the IPA training prompt",
     azure: "the text to read aloud",
 };
@@ -77,6 +81,7 @@ interface ActivityContent {
     text?: { content: string; marked: MarkedWord[] };
     shadowing?: ShadowingPrompt;
     phonics?: PhonicsPrompt;
+    slowSpeaking?: SlowSpeakingPrompt;
     ipa?: IpaPrompt;
     azure?: AzurePrompt;
 }
@@ -95,6 +100,7 @@ interface SavedLiveActivities {
     markedWords: MarkedWord[];
     shadowing: ShadowingPrompt | null;
     phonics: PhonicsPrompt | null;
+    slowSpeaking: SlowSpeakingPrompt | null;
     ipa: IpaPrompt | null;
     azure: AzurePrompt | null;
     active: ActivityKind | null; // the activity Playground shows
@@ -102,7 +108,7 @@ interface SavedLiveActivities {
     unseen: Unseen[];
 }
 const NO_LIVE_ACTIVITIES: SavedLiveActivities = {
-    image: null, video: null, audio: null, text: null, markedWords: [], shadowing: null, phonics: null, ipa: null, azure: null, active: null, incoming: null, unseen: [],
+    image: null, video: null, audio: null, text: null, markedWords: [], shadowing: null, phonics: null, slowSpeaking: null, ipa: null, azure: null, active: null, incoming: null, unseen: [],
 };
 const liveActivitiesKey = (name: string) => `live_activities:${name}`;
 
@@ -213,6 +219,8 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     const [shadowingPrompt, setShadowingPrompt] = useState<ShadowingPrompt | null>(saved.shadowing);
     // The letters or digraphs the teacher sent from the Phonics tab (StudentPhonics shows them).
     const [phonicsPrompt, setPhonicsPrompt] = useState<PhonicsPrompt | null>(saved.phonics);
+    // The sentence the teacher sent from Speaking → Slow Speaking (StudentSlowSpeaking shows it).
+    const [slowSpeakingPrompt, setSlowSpeakingPrompt] = useState<SlowSpeakingPrompt | null>(saved.slowSpeaking);
     // The IPA training prompt sent from the teacher's IPA Training tab (StudentIpa shows it).
     const [ipaPrompt, setIpaPrompt] = useState<IpaPrompt | null>(saved.ipa);
     // A text to read aloud, sent from the teacher's Azure Pronunciation Check tab (StudentAzure).
@@ -228,12 +236,13 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         (activeKind === "text" && !!liveTextContent) ||
         (activeKind === "shadowing" && !!shadowingPrompt) ||
         (activeKind === "phonics" && !!phonicsPrompt) ||
+        (activeKind === "slow_speaking" && !!slowSpeakingPrompt) ||
         (activeKind === "ipa" && !!ipaPrompt) ||
         (activeKind === "azure" && !!azurePrompt);
     // An activity with its own Record button: the Playground microphone is hidden meanwhile, so
     // there's one way to record (a take of the exercise isn't sent as a voice message by mistake).
     const recordingActivity = showingActivity && (
-        activeKind === "shadowing" || activeKind === "phonics" || activeKind === "ipa" || activeKind === "azure");
+        activeKind === "shadowing" || activeKind === "phonics" || activeKind === "slow_speaking" || activeKind === "ipa" || activeKind === "azure");
 
     // What the message handler (subscribed once) needs to see of the current view.
     const viewRef = useRef({ homeTab, showingActivity, incoming });
@@ -252,6 +261,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         }
         if (c.shadowing) setShadowingPrompt(c.shadowing);
         if (c.phonics) setPhonicsPrompt(c.phonics);
+        if (c.slowSpeaking) setSlowSpeakingPrompt(c.slowSpeaking);
         if (c.ipa) setIpaPrompt(c.ipa);
         if (c.azure) setAzurePrompt(c.azure);
     };
@@ -294,13 +304,14 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
             markedWords: liveTextMarkedWords,
             shadowing: shadowingPrompt,
             phonics: phonicsPrompt,
+            slowSpeaking: slowSpeakingPrompt,
             ipa: ipaPrompt,
             azure: azurePrompt,
             active: activeKind,
             incoming,
             unseen,
         });
-    }, [name, liveImageUrl, liveVideoUrl, liveAudioUrl, liveTextContent, liveTextMarkedWords, shadowingPrompt, phonicsPrompt, ipaPrompt, azurePrompt, activeKind, incoming, unseen]);
+    }, [name, liveImageUrl, liveVideoUrl, liveAudioUrl, liveTextContent, liveTextMarkedWords, shadowingPrompt, phonicsPrompt, slowSpeakingPrompt, ipaPrompt, azurePrompt, activeKind, incoming, unseen]);
 
     const {eventEmitter, websocketRef} = useWebSocket();
 
@@ -374,6 +385,11 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         else if (data.message_type === "phonics_prompt") {
             // Letters or digraphs to listen to, sent from the teacher's Phonics tab.
             arrive("phonics", { phonics: data.content as PhonicsPrompt });
+            chimeAudioRef.current?.play().catch(() => {});
+        }
+        else if (data.message_type === "slow_speaking_prompt") {
+            // A sentence to say slowly, word by word, sent from the teacher's Speaking → Slow Speaking tab.
+            arrive("slow_speaking", { slowSpeaking: data.content as SlowSpeakingPrompt });
             chimeAudioRef.current?.play().catch(() => {});
         }
         else if (data.message_type === "azure_prompt") {
@@ -668,6 +684,12 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                             key={phonicsPrompt?.phonics_id ?? "none"}
                             prompt={phonicsPrompt}
                             hidden={activeKind !== "phonics"}
+                        />
+                        {/* Keyed by the sentence sent, so a new one starts clean. */}
+                        <StudentSlowSpeaking
+                            key={slowSpeakingPrompt?.exercise_id ?? "none"}
+                            prompt={slowSpeakingPrompt}
+                            hidden={activeKind !== "slow_speaking"}
                         />
                         {/* Keyed by the IPA exercise, so its clips and state start clean. */}
                         <StudentIpa

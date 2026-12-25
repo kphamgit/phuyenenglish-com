@@ -234,35 +234,3 @@ export async function playIpaItems(
     if (url) await playUrl(url);
   }
 }
-
-// Teacher only: keeps a "Test it myself" take for regression tests (Django's /api/ipa/save_test/,
-// run with `manage.py ipa_regression`): the recording and what the app said, as scored, plus how
-// the teacher said each item (`expected`, index -> right or wrong on purpose) and a note.
-/** Where a saved IPA test went (S3 bucket and keys), shown to the teacher after saving. */
-export type SavedIpaTest = {
-  key: string;
-  saved_at: string;
-  bucket: string;
-  recording: string; // the WAV's S3 key
-  record: string; // the JSON's S3 key: target, target sound, the app's result, your verdicts, note
-  expected_count: number;
-};
-
-export async function saveIpaTest(params: {
-  wav: Blob;
-  target: string;
-  targetSound: string | null;
-  result: IpaDrillResult;
-  expected: { index: number; said_correctly: boolean }[];
-  note: string;
-}): Promise<SavedIpaTest> {
-  const form = new FormData();
-  form.append("recorded_file", params.wav, "recording.wav");
-  form.append("target", params.target);
-  if (params.targetSound) form.append("target_sound", params.targetSound);
-  form.append("result", JSON.stringify(params.result));
-  form.append("expected", JSON.stringify(params.expected));
-  form.append("note", params.note);
-  const res = await api.post<SavedIpaTest>("/api/ipa/save_test/", form);
-  return res.data;
-}
