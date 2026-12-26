@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import api from "../api";
 import chimeSound from "../assets/chime.mp3";
 import { type LevelProps} from "../components/Level";
@@ -6,7 +6,8 @@ import "../styles/Home.css"
 import Navbar from "../components/Navbar";
 //import { type RootState } from "../redux/store";
 import TakeQuizLive from "../components/TakeQuizLive";
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { setPendingAssignments } from '../redux/pendingAssignmentsSlice';
 import type { RootState } from '../redux/store';
 //import type { WebSocketMessageProps } from "../components/shared/types";
 //import ScoreBoard from "./ScoreBoard";
@@ -147,6 +148,29 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     const [levels, setLevels] = useState<LevelProps[]>([]);
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
     const [showAssignmentModal, setShowAssignmentModal] = useState(false);
+    // The pending assignments come from the server here, not only at login: they aren't kept over a
+    // reload, and the teacher may assign a quiz while the student is logged in. Fetched when the page
+    // opens, when the student comes back to the tab, every minute, and at once when the teacher
+    // assigns one ("assignment_added", below).
+    const dispatch = useDispatch();
+    const loadPendingAssignments = useCallback(() => {
+        api.get("/api/assignments/pending/")
+            .then((res) => dispatch(setPendingAssignments(res.data.pending_assignments ?? [])))
+            .catch((err) => console.error("Error loading pending assignments:", err));
+    }, [dispatch]);
+    // The toast for a quiz the teacher just assigned: "Unit — Quiz", or null when none / closed.
+    const [assignmentToast, setAssignmentToast] = useState<string | null>(null);
+    useEffect(() => {
+        const load = loadPendingAssignments;
+        const onVisible = () => { if (document.visibilityState === "visible") load(); };
+        load();
+        const timer = window.setInterval(load, 60_000);
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [loadPendingAssignments]);
     const [showVocabReview, setShowVocabReview] = useState(false);
     // Cards due for review now, shown on the "Vocabulary Review" button. Counted by the same
     // endpoint the review uses, so the number matches what the review will show. Refreshed when
@@ -417,6 +441,21 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
       };
     }, [eventEmitter]); // Only include eventEmitter in the dependency array
 
+    // The teacher assigned a quiz to this student (ws-server sends it only to them): refresh the
+    // list, chime, and say so in a toast.
+    useEffect(() => {
+        const onAssignment = (data: WebSocketMessageProps) => {
+            if (data.message_type !== "assignment_added") return;
+            const added = data.content as { users: string[]; quiz_name: string; unit_name: string };
+            if (!added?.users?.includes(name)) return;
+            loadPendingAssignments();
+            setAssignmentToast(`${added.unit_name} — ${added.quiz_name}`);
+            chimeAudioRef.current?.play().catch(() => {});
+        };
+        eventEmitter?.on("message", onAssignment);
+        return () => { eventEmitter?.off("message", onAssignment); };
+    }, [eventEmitter, name, loadPendingAssignments]);
+
     // Student clicked a marked word: play its Azure TTS audio, and — if it's tied to a dictionary
     // sense — add that card to the review queue. First click: show the review flashcard. Repeat
     // clicks (already in review): just show the definition once the audio finishes.
@@ -578,6 +617,19 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                         ))}
                     </div>
                         <div className="ml-auto flex items-center gap-2 pb-2">
+                            {/* On every tab, left of Vocabulary Review; Start in it opens the quiz in Learn. */}
+                            {pendingAssignments.length > 0 && (
+                                <button
+                                    onClick={() => setShowAssignmentModal(true)}
+                                    disabled={inQuiz}
+                                    className={`flex items-center gap-1 px-3 py-1 bg-red-100 border border-red-400 rounded-md text-sm font-medium text-red-700 whitespace-nowrap hover:bg-red-200 ${
+                                        inQuiz ? "opacity-50 cursor-not-allowed" : ""
+                                    }`}
+                                >
+                                    <span className="text-red-600">★</span>
+                                    Pending Assignments ({pendingAssignments.length})
+                                </button>
+                            )}
                             <button
                                 onClick={() => setShowVocabReview(true)}
                                 disabled={inQuiz}
@@ -603,7 +655,6 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                             userLevel={userLevel}
                             allLevelsOpen={isStudentStaff}
                             showDescriptions={isStudentStaff}
-                            onShowAssignments={() => setShowAssignmentModal(true)}
                             disabled={inQuiz}
                         >
                             <Outlet context={{ setFinishedQuizPath, onMarkedWordClick: handleMarkedWordClick } satisfies HomeStudentOutletContext} />
@@ -732,6 +783,28 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                         className="mt-2 rounded-md bg-cyan-600 px-3 py-1 text-sm font-semibold text-white hover:bg-cyan-700"
                     >
                         Accept
+                    </button>
+                </div>
+            )}
+
+            {/* A quiz the teacher just assigned (on any tab, not during a live quiz). It stays until
+                the student opens the assignments or closes it. */}
+            {!liveQuizId && assignmentToast && (
+                <div role="status" className="fixed bottom-4 right-4 z-40 w-80 rounded-lg border-2 border-red-400 bg-white p-3 shadow-xl">
+                    <div className="flex items-start gap-2">
+                        <p className="flex-1 text-sm text-gray-800">
+                            ★ Your teacher gave you a new assignment: <span className="font-semibold">{assignmentToast}</span>
+                            {inQuiz ? ". Open it once you finish this quiz." : "."}
+                        </p>
+                        <button onClick={() => setAssignmentToast(null)} aria-label="Close" className="text-gray-500 hover:text-gray-800">✕</button>
+                    </div>
+                    <button
+                        onClick={() => { setAssignmentToast(null); setShowAssignmentModal(true); }}
+                        disabled={inQuiz}
+                        title={inQuiz ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
+                        className="mt-2 rounded-md bg-red-600 px-3 py-1 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        View assignments
                     </button>
                 </div>
             )}

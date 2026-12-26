@@ -89,6 +89,7 @@ interface BaseWebSocketMessageProps {
   "welcome_message" |
   "another_user_joined" |
   "group_changed" |
+  "assignment_added" |
   "chat_history" |
   "shadowing_prompt" |
   "shadowing_result" |

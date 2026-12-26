@@ -2,8 +2,6 @@ import { useState, type ReactNode } from "react";
 import { FaAngleDoubleLeft, FaAngleDoubleRight } from "react-icons/fa";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { LevelProps } from "./Level";
-import { useSelector } from "react-redux";
-import type { RootState } from "../redux/store";
 
 // The level panel's color, which the selected level tab shares.
 const LEVEL_PANEL = "bg-sky-50";
@@ -21,8 +19,7 @@ const LEVEL_PANEL = "bg-sky-50";
 // allLevelsOpen (student staff): every level can be opened, none dimmed.
 // showDescriptions (student staff): on the level page, each level's row has an arrow on the panel's
 // right edge (like the chat box's) that slides its description out, and back.
-export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, showDescriptions = false, onShowAssignments, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; showDescriptions?: boolean; onShowAssignments?: () => void; disabled?: boolean; children?: ReactNode }) {
-    const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
+export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, showDescriptions = false, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; showDescriptions?: boolean; disabled?: boolean; children?: ReactNode }) {
     const navigate = useNavigate();
     const { pathname } = useLocation();
     // The level whose tab was clicked last; null = none yet.
@@ -188,15 +185,6 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                     })}
                 </div>
 
-                {pendingAssignments && pendingAssignments.length > 0 && (
-                    <button
-                        onClick={onShowAssignments}
-                        className="mb-1 flex items-center gap-1 px-3 py-1 bg-red-100 border border-red-400 rounded text-sm font-medium text-red-700 hover:bg-red-200"
-                    >
-                        <span className="text-red-600">★</span>
-                        Pending Assignments
-                    </button>
-                )}
             </div>
             <div className={`flex flex-1 flex-col rounded-b-md rounded-tr-md ${LEVEL_PANEL}`}>
                 {onLevelPage ? levelPage : (
