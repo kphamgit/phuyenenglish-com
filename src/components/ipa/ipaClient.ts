@@ -125,6 +125,19 @@ export async function fetchIpaPronounce(
   const res = await api.get<Blob>("/api/ipa/pronounce/", {
     params: refresh ? { target, refresh: "1" } : { target },
     responseType: "blob",
+  }).catch(async (err) => {
+    // An error reply comes as a Blob too (responseType "blob"): read the server's message out of
+    // it ({error: "Unknown IPA symbol 'i' …"}), so the panel shows it instead of "status code 400".
+    const data: unknown = err?.response?.data;
+    if (data instanceof Blob) {
+      try {
+        const body = JSON.parse(await data.text());
+        if (body && typeof body === "object") err.response.data = body;
+      } catch {
+        // not JSON: keep the error as it is
+      }
+    }
+    throw err;
   });
   const source = String(res.headers["x-audio-source"] || "server");
   const contentType = String(res.headers["content-type"] || res.data.type || "audio/wav");

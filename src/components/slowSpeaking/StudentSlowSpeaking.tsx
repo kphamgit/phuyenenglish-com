@@ -3,6 +3,7 @@ import RecordButton from "../questions/RecordButton";
 import { useRecorder } from "../shadowing/useRecorder";
 import SlowSpeakingResultView from "./SlowSpeakingResult";
 import {
+  isTargetBreak,
   loadWordClips,
   playWords,
   scoreSlowSpeaking,
@@ -102,10 +103,21 @@ export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSp
           {result ? "Slow Speaking: your result" : "Slow Speaking: say it slowly, word by word"}
         </p>
         <p className="m-0 text-3xl font-bold tracking-wide text-gray-900">
-          {prompt.words.join("  ·  ")}
+          {prompt.target_breaks
+            ? prompt.words.map((w, i) => (
+                <span key={i}>
+                  {w}
+                  {i < prompt.words.length - 1 && (isTargetBreak(prompt.target_breaks, i)
+                    ? <span className="px-2 text-orange-600" aria-label="pause">|</span>
+                    : " ")}
+                </span>
+              ))
+            : prompt.words.join("  ·  ")}
         </p>
         <p className="m-0 text-base text-gray-800">
-          Say every word clearly, with a short pause after each one: don’t link the words. Make the
+          {prompt.target_breaks
+            ? "Say every word clearly, with a short pause at every |: don’t link those words."
+            : "Say every word clearly, with a short pause after each one: don’t link the words."} Make the
           ending <span className="font-mono text-xl font-bold text-orange-800">{targetSoundsText(prompt.target_sound).replace(" and ", " or ")}</span> clear.
         </p>
         {prompt.listen_first && (

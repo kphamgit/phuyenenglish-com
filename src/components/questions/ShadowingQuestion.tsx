@@ -9,10 +9,10 @@ import { useRecorder } from '../shadowing/useRecorder';
 import { CONNECTED_NOTE, ReferencePlayButton } from '../shadowing/StudentShadowing';
 import RecordButton from './RecordButton';
 
-// A Shadowing question (format 9), or a Speaking question (format 14): the same without
-// listening. The student reads the sentence aloud; the question's audio, if it has one, is only
-// the scoring reference for the stress words, so it's never shown or played here.
-// A Shadowing question (format 9): the student listens to the question's audio, records
+// A Speaking question (format 14): the student reads the sentence aloud; the question's audio, if
+// it has one, is only the scoring reference for the stress words, so it's never shown or played.
+// With Shadowing (isShadowingQuestion: the teacher ticked it, or an older format 9 question) the
+// student can also play the audio: they listen, record
 // themselves repeating the sentence (the question's content), and checks the take: Django
 // (/api/shadowing/assess_question/) scores it with VoiceAnalyzer_Claude and the question's scoring
 // options, and keeps the points under a one-time token. getAnswer() gives that token, so the
@@ -34,6 +34,12 @@ function helperWordsOf(value: unknown): Record<string, string> {
   );
 }
 
+// A Speaking question with "Shadowing" ticked in the teacher app (scoring_options.shadowing), or an
+// older Shadowing question (format 9, which the teacher app no longer makes). As Django's
+// is_shadowing_question.
+const isShadowingQuestion = (question: QuestionProps) =>
+  question.format === 9 || question.scoring_options?.shadowing === true;
+
 export default function ShadowingQuestion({ question, ref }: { question: QuestionProps; ref: React.Ref<ChildRef> }) {
   const { recording, converting, take, error: recorderError, record: startRecording, stop } = useRecorder();
   const [checking, setChecking] = useState(false);
@@ -41,10 +47,11 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
   const [checkError, setCheckError] = useState<string | null>(null);
   const error = recorderError ?? checkError;
   // The sentence's Vietnamese pronunciation codes (Django, as in the live exercise), shown under the
-  // words the teacher ticked. None for a Speaking question; display only, so a failure shows none.
+  // words the teacher ticked. None without Shadowing; display only, so a failure shows none.
   const [viet, setViet] = useState<{ words: VietWord[]; codes: Record<string, string> } | null>(null);
+  const shadowing = isShadowingQuestion(question);
   useEffect(() => {
-    if (question.format !== 9) return;
+    if (!shadowing) return;
     let live = true;
     api.get(`/api/shadowing/question_viet/${question.id}/`)
       .then((res) => {
@@ -54,7 +61,7 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
     return () => {
       live = false;
     };
-  }, [question.id, question.format]);
+  }, [question.id, shadowing]);
 
   useImperativeHandle(ref, () => ({ getAnswer: () => result?.question_take.token ?? '' }), [result]);
 
@@ -84,8 +91,8 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
     }
   };
 
-  const speaking = question.format === 14;
-  // A Speaking question has nothing to listen to, so its sentence is always shown.
+  const speaking = !shadowing;
+  // Without Shadowing there's nothing to listen to, so the sentence is always shown.
   const showText = speaking || !question.hide_text || result !== null;
   const options = question.scoring_options ?? {};
   const t = result?.question_take;
@@ -95,7 +102,7 @@ export default function ShadowingQuestion({ question, ref }: { question: Questio
       <p className="text-center text-xs uppercase tracking-wide text-teal-700 font-semibold">
         {speaking ? 'Read the sentence aloud' : 'Listen, then repeat'}
       </p>
-      {/* The question's audio as a round Play button, before the sentence (a Speaking question has none to play). */}
+      {/* The question's audio as a round Play button, before the sentence (none to play without Shadowing). */}
       {!speaking &&
         (question.audio?.url ? (
           <div className="flex justify-center"><ReferencePlayButton src={question.audio.url} /></div>

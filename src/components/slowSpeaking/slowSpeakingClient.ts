@@ -23,6 +23,9 @@ export interface SlowSpeakingPrompt {
   sentence: string;
   words: string[];
   target_sound: string; // "z", or two: "s,z"
+  // The pairs to say apart: each break's index, the word it follows (0 = after the first word).
+  // Missing on exercises sent before target breaks: every pair.
+  target_breaks?: number[];
   normalize: boolean; // the take is raised to full volume before it's scored
   listen_first: boolean; // the student gets a Play button: the words one by one, as a model
 }
@@ -54,6 +57,7 @@ export interface SlowSpeakingBreak {
   pair: string;
   word1: string;
   word2: string;
+  counts?: boolean; // false: not a target break (measured, not scored); missing on older verdicts: counts
   verdict: "separated" | "joined" | null;
   separated: boolean | null;
   break_ms: number | null;
@@ -70,6 +74,7 @@ export interface SlowSpeakingResult {
   breaks_passed: boolean | null; // null: the breaks couldn't be checked
   breaks_error: string | null;
   min_break_ms: number;
+  target_breaks?: number[] | null; // null: every break counts
   items: SlowSpeakingWord[];
   breaks: SlowSpeakingBreak[];
   feedback: string[];
@@ -89,12 +94,16 @@ export interface SlowSpeakingTake {
     breaks_passed: boolean | null;
     feedback: string[];
     words: { target: string; counts: boolean; passed: boolean; missing: boolean; target_heard?: string; target_sound?: string }[];
-    breaks: { pair: string; verdict: "separated" | "joined" | null; break_ms: number | null }[];
+    breaks: { pair: string; verdict: "separated" | "joined" | null; break_ms: number | null; counts?: boolean }[];
   } | null;
 }
 
 export const isSlowSpeakingTake = (content: unknown): content is SlowSpeakingTake =>
   !!content && (content as { kind?: unknown }).kind === "slow_speaking";
+
+// Whether the break after word `index` is one of the pairs to say apart (no choice: every one).
+export const isTargetBreak = (targetBreaks: number[] | null | undefined, index: number): boolean =>
+  !targetBreaks || targetBreaks.includes(index);
 
 // "/s/ and /z/".
 export const targetSoundsText = (targetSound: string | null | undefined): string =>
@@ -116,12 +125,14 @@ export async function fetchSlowSpeakingSounds(sentence: string): Promise<SlowSpe
 export async function sendSlowSpeaking(
   sentence: string,
   targetSound: string,
+  targetBreaks: number[],
   normalize: boolean,
   listenFirst: boolean,
 ): Promise<SlowSpeakingPrompt> {
   const res = await api.post<SlowSpeakingPrompt>("/api/slow_speaking/send/", {
     sentence,
     target_sound: targetSound,
+    target_breaks: targetBreaks,
     normalize,
     listen_first: listenFirst,
   });

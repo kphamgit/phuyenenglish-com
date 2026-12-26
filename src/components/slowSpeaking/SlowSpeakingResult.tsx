@@ -4,7 +4,7 @@ import { targetSoundsText, type SlowSpeakingBreak, type SlowSpeakingResult, type
 
 // A Slow Speaking verdict: passed or not, then the sentence as it was judged, word by word, with
 // each break between two words: each word that ends with a target sound shows what was heard for it
-// (green: good, red: wrong); the others are practice (grey). Then the tips, and the take's waveform
+// (green: good, red: wrong); the others are practice (grey), as are the breaks that aren't targets. Then the tips, and the take's waveform
 // with the words shaded. Used by the student's view.
 export default function SlowSpeakingResultView({ result, audioUrl }: { result: SlowSpeakingResult; audioUrl?: string }) {
   // The words as the teacher wrote them ("He", not the scorer's "he").
@@ -17,7 +17,9 @@ export default function SlowSpeakingResultView({ result, audioUrl }: { result: S
       <p className="m-0 text-sm text-gray-700">
         {result.words_passed ? "✓" : "✗"} the ending {targetSoundsText(result.target_sound).replace(" and ", " or ")}
         {" · "}
-        {result.breaks_passed === null ? "the breaks couldn't be checked" : `${result.breaks_passed ? "✓" : "✗"} a clear pause after every word`}
+        {result.breaks_passed === null
+          ? "the breaks couldn't be checked"
+          : `${result.breaks_passed ? "✓" : "✗"} ${result.target_breaks ? "a clear pause at every |" : "a clear pause after every word"}`}
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-2" aria-label="Your words and the pauses between them">
@@ -78,6 +80,8 @@ function WordChip({ word: w, label }: { word: SlowSpeakingWord; label: string })
 
 function BreakChip({ b }: { b: SlowSpeakingBreak | undefined }) {
   if (!b) return <span className="px-1 text-gray-400">·</span>;
+  // Not a pair to say apart: measured, but it doesn't count.
+  if (b.counts === false) return <span className="px-1 text-gray-400" title="Not checked: no pause needed here">·</span>;
   const label = b.verdict === null ? "?" : b.verdict === "separated" ? "pause ✓" : "linked ✗";
   const ms = b.break_ms !== null ? ` ${Math.round(b.break_ms)} ms` : "";
   return (

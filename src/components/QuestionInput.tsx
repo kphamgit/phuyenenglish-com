@@ -12,6 +12,7 @@ import { DropDowns } from './questions/DropDowns';
 import SentenceScramble from './questions/SentenceScramble';
 import WritingQuestion from './questions/WritingQuestion';
 import ShadowingQuestion from './questions/ShadowingQuestion';
+import SlowSpeakingQuestion from './questions/SlowSpeakingQuestion';
 import PhonicsQuestion from './questions/PhonicsQuestion';
 import { IpaClozeInputs } from './questions/IpaClozeInputs';
 
@@ -66,8 +67,8 @@ function QuestionInputForFormat({ question, ref, submitted }: QuestionInputProps
       return <SRNonContinuous content={content} ref={ref} />;
     case 8:
       return <WordsSelect content={content} ref={ref} />;
-    case 9:  // Shadowing
-    case 14: // Speaking: a Shadowing without listening (no audio shown)
+    case 9:  // an older Shadowing question (now a Speaking question with Shadowing ticked)
+    case 14: // Speaking, with or without Shadowing (the student can play the audio)
       return <ShadowingQuestion question={question} ref={ref} />;
     case 10:
       return <DropDowns content={content} ref={ref} />;
@@ -77,6 +78,8 @@ function QuestionInputForFormat({ question, ref, submitted }: QuestionInputProps
       return <WritingQuestion content={content} ref={ref} />;
     case 15:
       return <PhonicsQuestion question={question} ref={ref} />;
+    case 17: // Slow Speaking: the sentence word by word, a pause after each word
+      return <SlowSpeakingQuestion question={question} ref={ref} />;
     case 16: // IPA Cloze: the student types IPA, slashes included, into the blanks
       return <IpaClozeInputs content={content} buttons={question.scoring_options?.ipa_buttons}
         hideWords={question.hide_text === true} ref={ref} />;
