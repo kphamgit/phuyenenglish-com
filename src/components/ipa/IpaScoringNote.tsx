@@ -29,9 +29,11 @@ export default function IpaScoringNote() {
             <span className="font-semibold text-red-700">tˈiː-tʃɚ</span>,{" "}
             <span className="font-semibold text-red-700">wˈɑːtʃɪz</span>) — without scoring stress.{" "}
             <span className="text-gray-500">
-              (Custom shorthands in <code className="font-semibold text-gray-700">aliases.json</code> are currently
-              turned off to keep IPA pure, and can be re-enabled anytime via{" "}
-              <code className="font-semibold text-gray-700">IPA_ALIASES_ENABLED</code>.)
+              (The custom shorthands in <code className="font-semibold text-gray-700">aliases.json</code> work too, e.g.{" "}
+              <code className="font-semibold text-gray-700">sh</code> = ʃ, <code className="font-semibold text-gray-700">ee</code> = iː,{" "}
+              <code className="font-semibold text-gray-700">th</code> = θ, <code className="font-semibold text-gray-700">TH</code> = ð: the
+              “Your twists” buttons. Where two letters of a shorthand are really two sounds, put a hyphen between
+              them: <code className="font-semibold text-gray-700">æt-hoʊm</code>, not æthoʊm (that would be æθoʊm).)
             </span>
           </li>
           <li>

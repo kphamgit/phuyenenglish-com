@@ -13,8 +13,8 @@ import {
   type IpaPreviewResponse,
 } from "./ipaClient";
 
-// Standard US English IPA symbols that aren't on a regular keyboard (if aliases.json is re-enabled
-// in PhonicsAnalyser, custom twists load dynamically and appear in their own row above these).
+// Standard US English IPA symbols that aren't on a regular keyboard (the custom twists of
+// PhonicsAnalyser's aliases.json, on since 2026-12-26, load dynamically and get their own row).
 const STANDARD_IPA_SYMBOLS = [
   "iː", "ɪ", "ɛ", "æ", "ɑː", "ɔː", "ʊ", "uː", "ʌ", "ə", "ɚ", "ɜː",
   "eɪ", "aɪ", "oʊ", "aʊ", "ɔɪ",
@@ -286,24 +286,6 @@ export default function IpaPanel() {
         ))}
       </div>
 
-      {/* Live custom aliases from assets/ipa/aliases.json */}
-      {customAliasEntries.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="text-xs font-medium text-gray-600 mr-1">Your twists:</span>
-          {customAliasEntries.map(([alias, ipa]) => (
-            <button
-              key={alias}
-              type="button"
-              onClick={() => insertSymbol(alias)}
-              title={`Insert "${alias}" (maps to /${ipa}/)`}
-              className="px-2 py-0.5 rounded border border-teal-300 bg-teal-50 text-xs text-teal-900 hover:bg-teal-100"
-            >
-              <strong>{alias}</strong> <span className="text-gray-500">→ {ipa}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Standard IPA symbol picker */}
       <div className="flex flex-wrap items-center gap-1">
         <span className="text-xs font-medium text-gray-600 mr-1">IPA symbols:</span>
@@ -318,6 +300,36 @@ export default function IpaPanel() {
           </button>
         ))}
       </div>
+
+      {/* The aliases (assets/ipa/aliases.json, from the server's config), beneath the symbols:
+          shorthands that can be typed instead of a symbol. Click one to insert it. */}
+      {config && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-xs font-medium text-gray-600 mr-1">Aliases:</span>
+          {customAliasEntries.length > 0 ? (
+            <>
+              {customAliasEntries.map(([alias, ipa]) => (
+                <button
+                  key={alias}
+                  type="button"
+                  onClick={() => insertSymbol(alias)}
+                  title={`Insert "${alias}" (read as /${ipa}/)`}
+                  className="px-2 py-0.5 rounded border border-teal-300 bg-teal-50 text-sm text-teal-900 hover:bg-teal-100"
+                >
+                  <strong className="font-mono">{alias}</strong> <span className="text-gray-500">→</span> <span className="font-mono">{ipa}</span>
+                </button>
+              ))}
+              <span className="text-xs text-gray-500 ml-1">
+                Two letters of an alias that are really two sounds: put a hyphen between them (æt-hoʊm).
+              </span>
+            </>
+          ) : (
+            <span className="text-xs text-gray-500">
+              none: the server has aliases turned off (restart VoiceAnalyzer after turning them on).
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Input + Play + Preview + Send */}
       <div className="flex flex-wrap items-center gap-2">
