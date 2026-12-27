@@ -787,33 +787,32 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                 </div>
             )}
 
-            {/* A quiz the teacher just assigned (on any tab, not during a live quiz). It stays until
-                the student opens the assignments or closes it. */}
-            {!liveQuizId && assignmentToast && (
-                <div role="status" className="fixed bottom-4 right-4 z-40 w-80 rounded-lg border-2 border-red-400 bg-white p-3 shadow-xl">
-                    <div className="flex items-start gap-2">
-                        <p className="flex-1 text-sm text-gray-800">
-                            ★ Your teacher gave you a new assignment: <span className="font-semibold">{assignmentToast}</span>
-                            {inQuiz ? ". Open it once you finish this quiz." : "."}
-                        </p>
-                        <button onClick={() => setAssignmentToast(null)} aria-label="Close" className="text-gray-500 hover:text-gray-800">✕</button>
-                    </div>
-                    <button
-                        onClick={() => { setAssignmentToast(null); setShowAssignmentModal(true); }}
-                        disabled={inQuiz}
-                        title={inQuiz ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
-                        className="mt-2 rounded-md bg-red-600 px-3 py-1 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        View assignments
-                    </button>
-                </div>
-            )}
-
-            {/* Toasts for live activities that arrived while the student was on Quizzes. They stay
-                until the student goes to Playground or closes them (the tab's badge stays then). */}
-            {!liveQuizId && homeTab !== "playground" && unseen.some((u) => u.toast) && (
-                <div className="fixed top-4 right-4 z-40 flex w-80 flex-col gap-2">
-                    {unseen.filter((u) => u.toast).map((u) => (
+            {/* The toasts, stacked top right (20px in), none during a live quiz: a quiz the teacher just
+                assigned (on any tab; it stays until the student opens the assignments or closes it),
+                then the live activities that arrived while the student wasn't on Playground (they
+                stay until the student goes to Playground or closes them; the tab's badge stays then). */}
+            {!liveQuizId && (assignmentToast || (homeTab !== "playground" && unseen.some((u) => u.toast))) && (
+                <div className="fixed top-[20px] right-[20px] z-50 flex w-80 flex-col gap-2">
+                    {assignmentToast && (
+                        <div role="status" className="rounded-lg border-2 border-red-400 bg-white p-3 shadow-xl">
+                            <div className="flex items-start gap-2">
+                                <p className="flex-1 text-sm text-gray-800">
+                                    ★ Your teacher gave you a new assignment: <span className="font-semibold">{assignmentToast}</span>
+                                    {inQuiz ? ". Open it once you finish this quiz." : "."}
+                                </p>
+                                <button onClick={() => setAssignmentToast(null)} aria-label="Close" className="text-gray-500 hover:text-gray-800">✕</button>
+                            </div>
+                            <button
+                                onClick={() => { setAssignmentToast(null); setShowAssignmentModal(true); }}
+                                disabled={inQuiz}
+                                title={inQuiz ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
+                                className="mt-2 rounded-md bg-red-600 px-3 py-1 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                View assignments
+                            </button>
+                        </div>
+                    )}
+                    {homeTab !== "playground" && unseen.filter((u) => u.toast).map((u) => (
                         <div key={u.kind} role="status" className="rounded-lg border-2 border-cyan-500 bg-white p-3 shadow-xl">
                             <div className="flex items-start gap-2">
                                 <p className="flex-1 text-sm text-gray-800">

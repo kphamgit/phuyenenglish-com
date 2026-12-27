@@ -19,7 +19,6 @@ interface QuizProps {
     video_url?: string,
     reading?: string | null,
     description?: string | null,
-    purpose?: string,   // "practice": answered until right, on its own page (TakePractice)
     video_segments? : any[]
 }
 
@@ -96,9 +95,7 @@ function Category() {
     // Clicking a quiz name opens the right experience for its type:
     // video quiz -> video; else a quiz with a reading -> reading; else the normal quiz.
     const open_quiz = (quiz: QuizProps) => {
-        if (quiz.purpose === 'practice') {
-            navigate(`/categories/${id}/take_practice/${quiz.id}`);
-        } else if (quiz.video_url) {
+        if (quiz.video_url) {
             take_video_quiz(quiz);
         } else if (hasReading(quiz.reading)) {
             take_reading_quiz(quiz);
@@ -119,22 +116,10 @@ function Category() {
         <div className="flex w-full flex-col rounded-lg bg-amber-100 p-8 shadow">
             {
                 units.map((unit) => {
-                    // A unit holds either practices or quizzes. A practice unit's name is a link to
-                    // its first practice (lowest number); its practices aren't listed.
-                    const firstPractice = (unit.quizzes ?? [])
-                        .filter((quiz) => quiz.purpose === 'practice')
-                        .sort((a, b) => a.quiz_number - b.quiz_number)[0];
-                    const quizzes = (unit.quizzes ?? []).filter((quiz) => quiz.purpose !== 'practice');
+                    const quizzes = unit.quizzes ?? [];
                     return (
                     <div key={unit.id}>
-                        <p className="px-3 my-1 text-blue-500 text-lg">Unit {unit.unit_number}.{' '}
-                            {firstPractice ? (
-                                <button className="underline hover:text-blue-800" title="Start the practice"
-                                    onClick={() => open_quiz(firstPractice)}>
-                                    {unit.name}
-                                </button>
-                            ) : <span>{unit.name}</span>}
-                        </p>
+                        <p className="px-3 my-1 text-blue-500 text-lg">Unit {unit.unit_number}. <span>{unit.name}</span></p>
                         
                         {
                             quizzes.map((quiz) => (
