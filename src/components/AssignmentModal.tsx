@@ -31,10 +31,18 @@ function AssignmentModal({ assignments, onClose }: AssignmentModalProps) {
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl">
-                <h2 className="text-xl font-bold mb-4">Pending Assignments</h2>
+            <div className="relative bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl">
+                <button
+                    className="absolute top-2 right-2 w-8 h-8 flex items-center justify-center rounded-full text-2xl leading-none text-gray-500 hover:bg-gray-200 hover:text-gray-800"
+                    onClick={onClose}
+                    aria-label="Close"
+                    title="Close"
+                >
+                    ×
+                </button>
+                <h2 className="text-xl font-bold mb-4 pr-8">Pending Assignments</h2>
                 <p className="text-gray-600 mb-4">You have the following assignments waiting:</p>
-                <ul className="space-y-3 mb-6">
+                <ul className="space-y-3">
                     {assignments.map((a) => (
                         <li key={a.assignment_id} className="flex items-center justify-between border rounded-md p-3">
                             <span className="font-medium">{a.unit_name} — {a.quiz_name}</span>
@@ -47,12 +55,6 @@ function AssignmentModal({ assignments, onClose }: AssignmentModalProps) {
                         </li>
                     ))}
                 </ul>
-                <button
-                    className="w-full px-4 py-2 bg-gray-200 rounded-md hover:bg-gray-300"
-                    onClick={onClose}
-                >
-                    Dismiss
-                </button>
             </div>
         </div>
     );

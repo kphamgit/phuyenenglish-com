@@ -75,7 +75,7 @@ function IncorrectModal({ parentCallback, format, answer_key, content, explanati
             {format === 6 && <WordScrambleExplanation content={content} processQuestionResults={processQuestionResults} />}
             {format === 7 && <SRExplanation content={content} answer_key={answer_key} processQuestionResults={processQuestionResults} />}
             {format === 8 && <WordsSelect content={content} answer_key={answer_key} processQuestionResults={processQuestionResults} />}
-            {format === 10 && <DropDown content={content} processQuestionResults={processQuestionResults} />}
+            {format === 10 && <DropDown content={content} answer_key={answer_key} processQuestionResults={processQuestionResults} />}
             {format === 12 && <SentenceScramble content={content} processQuestionResults={processQuestionResults} />}
             {format === 13 && <WritingExplanation answer_key={answer_key} />}
             {format === 16 && <IpaClozeExplanation content={content} processQuestionResults={processQuestionResults} />}

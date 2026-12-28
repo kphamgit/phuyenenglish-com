@@ -517,6 +517,13 @@ export default function TakeVideoQuiz() {
 });
 */
 
+  // The "Quiz Completed!" view shows for 3 seconds, then it's back to the category (the Learn tab).
+  useEffect(() => {
+    if (!endOfQuiz) return;
+    const timer = setTimeout(() => navigate(`/categories/${category_id}`), 3000);
+    return () => clearTimeout(timer);
+  }, [endOfQuiz, category_id, navigate]);
+
   // Let the student end the quiz early. This does NOT mark the attempt completed — it just leaves
   // the quiz route (back to the category), which closes the panel and re-enables the Navbar. The
   // attempt stays "uncompleted" so it can be resumed later.

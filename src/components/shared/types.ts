@@ -189,7 +189,8 @@ export interface QuestionProps {
     created_at: string,
     updated_at: string,
     completion_status: string,
-    review_state: boolean
+    review_state: boolean,
+    assigned?: boolean, // assigned to the student: wrong answers must be redone before it finishes
   }
 
   export interface QuizAttemptCreatedProps {

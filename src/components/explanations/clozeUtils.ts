@@ -46,3 +46,23 @@ export const buildClozeUserSentences = (
   parseClozeContent(content, results).map((parts) =>
     parts.map((part) => part.value).join("").trim()
   );
+
+export interface DropDownPart {
+  text: string,
+  blank: boolean,
+}
+
+// "She [am/^is/are] and I [^am/is/are] a teacher." -> the sentence with each blank
+// replaced by its correct option: the one marked with "^", wherever it sits in the list.
+// A blank without a "^" falls back to the matching part of answer_key ("is/am").
+export const parseDropDownContent = (content: string, answer_key = ""): DropDownPart[] => {
+  const keys = answer_key.split('/').map((k) => k.trim());
+  let blankIndex = 0;
+  return content.split(/\[|\]/).flatMap((part, i): DropDownPart[] => {
+    if (i % 2 === 0) return part === "" ? [] : [{ text: part, blank: false }];
+    const options = part.split('/').map((o) => o.trim());
+    const marked = options.find((o) => o.startsWith('^'));
+    const key = keys[blankIndex++];
+    return [{ text: marked ? marked.slice(1).trim() : (key || options[0]), blank: true }];
+  });
+};

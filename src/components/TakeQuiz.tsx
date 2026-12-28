@@ -16,6 +16,7 @@ import { type ProcessQuestionAttemptResultsProps, type QuestionAttemptAssesmentR
 import IncorrectModal from './IncorrectModal';
 import { needsRecording } from './shared/recordedQuestion';
 import api from '../api';
+import { isAxiosError } from 'axios';
 import QuestionInput from './QuestionInput';
 import { questionTypeName } from './shared/questionTypes';
 import { useSelector, useDispatch } from 'react-redux';
@@ -71,6 +72,9 @@ const TakeQuiz: React.FC<{ readingHtml?: string }> = ({ readingHtml }) => {
   useState<QuestionAttemptAssesmentResultsProps | null>(null);
 
   const [endOfQuiz, setEndOfQuiz] = useState<boolean>(false);
+  // the server has marked the attempt completed: only then is the "Quiz Completed!" view shown
+  const [completed, setCompleted] = useState<boolean>(false);
+  const [parentsNotified, setParentsNotified] = useState<boolean>(false);
  
   let correctModalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const incorrectModalQuestion = useRef<QuestionProps | undefined>(undefined);
@@ -85,6 +89,8 @@ const TakeQuiz: React.FC<{ readingHtml?: string }> = ({ readingHtml }) => {
   useEffect(() => {
     // reset state when navigating to a different quiz (the component is reused, not remounted, by React Router)
     setEndOfQuiz(false);
+    setCompleted(false);
+    setParentsNotified(false);
     setReviewMode(false);
     setShowReviewPrompt(false);
     setShowCorrectModal(false);
@@ -100,6 +106,21 @@ const TakeQuiz: React.FC<{ readingHtml?: string }> = ({ readingHtml }) => {
         setQuestion(response.data.question ? response.data.question : undefined);
         setQuestionAttemptId(response.data.question_attempt_id ? response.data.question_attempt_id : null);
         setQuizAttempt(response.data.quiz_attempt);
+        // resuming during the redo of wrong answers: carry on with the redo
+        if (response.data.quiz_attempt?.review_state) setReviewMode(true);
+        // resuming with every question answered: redo what's still wrong, or finish
+        if (!response.data.question && !response.data.created) {
+          api.get(`/api/quiz_attempts/${response.data.quiz_attempt.id}/incorrect_count/`)
+            .then((res) => {
+              if (res.data.count > 0) {
+                setIncorrectCount(res.data.count);
+                setShowReviewPrompt(true);
+              } else {
+                setEndOfQuiz(true);
+              }
+            })
+            .catch((err) => console.error("Error fetching the incorrect count.", err));
+        }
      })
      .catch((error) => {
        console.error("Error fetching quiz attempt data:", error);
@@ -118,11 +139,36 @@ const TakeQuiz: React.FC<{ readingHtml?: string }> = ({ readingHtml }) => {
 
  useEffect(() => {
   if (!endOfQuiz) return;
+  const finish = () => {
+    setCompleted(true);
+    if (quiz_id) dispatch(removeAssignment(Number(quiz_id)));
+    outletContext?.setFinishedQuizPath(location.pathname); // quiz is over -> re-enable the Navbar
+  };
   api.post(`/api/quiz_attempts/${quizAttempt.id}/mark_completed/`)
-    .catch(err => console.error("Error marking quiz attempt as completed.", err));
-  if (quiz_id) dispatch(removeAssignment(Number(quiz_id)));
-  outletContext?.setFinishedQuizPath(location.pathname); // quiz is over -> re-enable the Navbar
+    .then((res) => {
+      setParentsNotified(Boolean(res.data.parents_notified));
+      finish();
+    })
+    .catch((err) => {
+      if (isAxiosError(err) && err.response?.status === 409) {
+        // an assigned quiz with wrong answers left: they must be redone first
+        setEndOfQuiz(false);
+        setReviewMode(false);
+        setIncorrectCount(err.response.data.incorrect_count ?? 0);
+        setShowReviewPrompt(true);
+        return;
+      }
+      console.error("Error marking quiz attempt as completed.", err);
+      finish();
+    });
 }, [endOfQuiz]);
+
+// The "Quiz Completed!" view shows for 3 seconds, then it's back to the category (the Learn tab).
+useEffect(() => {
+  if (!completed) return;
+  const timer = setTimeout(() => navigate(`/categories/${category_id}`), 3000);
+  return () => clearTimeout(timer);
+}, [completed, category_id, navigate]);
 
 const handleFeedbackModalClose = () => {
     //console.log("handleFeedbackModalClose called. showCorrectModal:", showCorrectModal, " showIncorrectModal:", showIncorrectModal);
@@ -296,11 +342,12 @@ const handleReviewNo = () => {
     navigate(`/categories/${category_id}`);
   };
 
-  if (endOfQuiz) {
+  if (completed) {
     return (
       <div className='text-center bg-amber-50 mt-10'>
         <h2 className='text-2xl font-bold mb-4'>Quiz Completed!</h2>
         <p className='text-lg'>Congratulations on completing the quiz. Your final score is: {questionAttemptAssessmentResults?.score}</p>
+        {parentsNotified && <p className='text-lg mt-3 text-green-700'>Kết quả đã được gửi đến ba/mẹ</p>}
       </div>
     );
   }
@@ -411,7 +458,8 @@ const handleReviewNo = () => {
     )}
 
     {showReviewPrompt && (
-      <ReviewPromptModal onYes={handleReviewYes} onNo={handleReviewNo} incorrectCount={incorrectCount} />
+      <ReviewPromptModal onYes={handleReviewYes} onNo={handleReviewNo} incorrectCount={incorrectCount}
+        required={Boolean(quizAttempt?.assigned)} />
     )}
     </>
   );

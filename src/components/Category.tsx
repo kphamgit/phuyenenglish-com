@@ -22,9 +22,14 @@ interface QuizProps {
     video_segments? : any[]
 }
 
+// The star's color for a quiz result: green at 100%, through yellow and orange to red at 0%.
+const starColor = (percent: number) => `hsl(${Math.round(percent * 1.2)}, 85%, 42%)`;
+
 function Category() {
     const params = useParams<{ category_id: string }>();
     const [units, setUnits] = useState<UnitProps[]>([]);
+    // quiz id -> the student's % right in their latest completed attempt (no entry: not completed)
+    const [results, setResults] = useState<Record<string, number>>({});
     const [id, setId] = useState<number>(0);
 
     const navigate = useNavigate();
@@ -50,6 +55,9 @@ function Category() {
         if (id !== 0) {
             //console.log("Fetching units for category id:", id);
             getUnits();
+            api.get(`/api/categories/${id}/quiz_results/`)
+                .then((res) => setResults(res.data.results ?? {}))
+                .catch((err) => console.error("Error fetching quiz results:", err));
         }
     }, [id]);
 
@@ -123,12 +131,22 @@ function Category() {
                         
                         {
                             quizzes.map((quiz) => (
-                                <div key={quiz.id} className="px-6 my-1">
+                                <div key={quiz.id} className="px-6 my-1 flex items-center">
                                     <span>{quiz.quiz_number}.</span>
 
                                     <button className=' px-2 rounded-md hover:underline' onClick={() => open_quiz(quiz)}>
                                         {quiz.name}
                                     </button>
+                                    {results[quiz.id] !== undefined && (
+                                        <span
+                                            // "*" is drawn high in its line: nudged down to the text's middle
+                                            className="font-bold text-3xl leading-none translate-y-[0.2em]"
+                                            style={{ color: starColor(results[quiz.id]) }}
+                                            title={`${results[quiz.id]}% correct`}
+                                        >
+                                            *
+                                        </span>
+                                    )}
                                     { isStudentStaff &&
                                         <button
                                             className="ml-1 px-1.5 rounded bg-green-200 text-blue-700 hover:bg-green-300"
