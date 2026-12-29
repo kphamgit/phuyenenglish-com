@@ -19,7 +19,12 @@ export interface SortableItemProps {
   language: string;
   disable?: boolean;
   parent_function?: (item_id: string) => void;
+  big?: boolean; // letter chips: a big square with a large letter
 }
+
+// A letter chip: a 2.75rem square with a large letter (its button fills the square, so the whole
+// square is the click target).
+const BIG_CHIP = "h-11 w-11 rounded-lg text-2xl font-semibold shadow-sm";
 
 
 export function Item(props: SortableItemProps) {
@@ -38,7 +43,7 @@ export function Item(props: SortableItemProps) {
 
  return <button 
    className={clsx(
-    "px-4 py-2 rounded",
+    props.big ? BIG_CHIP : "px-4 py-2 rounded",
     disableState ? "bg-gray-400 text-gray-400 cursor-not-allowed" : "bg-green-400 hover:bg-green-500"
    )}
   //return <button className="flex flex-row justify-center bg-red-300 m-1 p-2 rounded-md" 
@@ -92,13 +97,14 @@ export default function SortableItem(props: SortableItemProps) {
       {...attributes} 
       {...listeners}
       //onClick={(e) => handleAddItem()}
-      className={`px-3 py-2 rounded ${
+      className={`${props.big ? `${BIG_CHIP} flex` : "px-3 py-2 rounded"} ${
         props.disable
           ? "bg-gray-400 text-gray-500 cursor-not-allowed"
           : "bg-green-400 hover:bg-green-500"
       }`}
       >
-      <button id={props.id} disabled={props.disable} onClick={handleItemClick}>{props.label}</button>
+      <button id={props.id} disabled={props.disable} onClick={handleItemClick}
+        className={props.big ? "h-full w-full" : undefined}>{props.label}</button>
     </div>
   );
 }

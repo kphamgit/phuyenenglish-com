@@ -94,7 +94,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                             <div className="flex min-w-0 flex-1 justify-start">
                             <div
                                 style={{ width: `${width}%` }}
-                                className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-2 ring-sky-600" : ""}`}
+                                className={`flex items-center gap-4 rounded-lg bg-teal-100 px-5 py-2 text-gray-800 shadow-md transition ${dimmed ? "opacity-40 grayscale" : ""} ${level.id === selectedLevel ? "ring-2 ring-amber-500" : ""}`}
                             >
                                 {levelCategories.length === 0 ? (
                                     <p className="flex-1 text-left text-gray-600">Nothing in this level yet.</p>
@@ -171,10 +171,10 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                             role="tab"
                             aria-selected={selectedLevel === level.id}
                             disabled={locked}
-                            title={level.id === myLevel ? "Your level" : locked ? "Above your level" : undefined}
+                            title={level.id === myLevel ? "Your level" : undefined}
                             onClick={() => openLevel(level.id)}
                             // As the Playground / Learn tabs: the selected one is the panel's color.
-                            className={`flex shrink-0 items-center whitespace-nowrap rounded-t-md px-3 py-2 text-sm font-semibold sm:px-4 ${selectedLevel === level.id ? `${LEVEL_PANEL} text-sky-900` : locked ? "cursor-not-allowed bg-[#40e0d0] text-gray-900 opacity-40" : "cursor-pointer bg-[#40e0d0] text-gray-900 hover:bg-[#2cc5b6]"}`}
+                            className={`flex shrink-0 items-center whitespace-nowrap rounded-t-md px-3 py-2 text-sm font-semibold sm:px-4 ${selectedLevel === level.id ? `${LEVEL_PANEL} text-sky-900` : locked ? "bg-[#40e0d0] text-gray-900 opacity-40" : "cursor-pointer bg-[#40e0d0] text-gray-900 hover:bg-[#2cc5b6]"}`}
                         >
                             {level.name}
                             {level.id === myLevel && (

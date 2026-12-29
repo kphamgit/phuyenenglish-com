@@ -45,23 +45,20 @@ export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
    
     // The sentence's words, each with the word after it (for the spacing before punctuation).
     const words = useMemo(() => wordPairs(props.content), [props.content])
-    const [answerarray, setAnswerArray] = useState<string[]>([])
+    // The selected chips by position, in the order they were clicked: by position, not by text,
+    // so unselecting one of two equal words (the second "a") removes that one, not the first.
+    const [selected, setSelected] = useState<number[]>([])
 
-    function addWordToAnswer(word: string) {
-        //console.log("addWord ", word)
-        setAnswerArray([...answerarray, word])
+    function addWordToAnswer(index: number) {
+        setSelected((prev) => [...prev, index])
      }
 
-     function removeWordFromAnswer(word: string) {
-        //console.log("remove a word", word)
-       const word_index = answerarray.findIndex(e => e === word )
-       setAnswerArray(answerarray.filter((_word, idx) => idx !== word_index))
+     function removeWordFromAnswer(index: number) {
+        setSelected((prev) => prev.filter((i) => i !== index))
      }
-     
 
      const getAnswer = () => {
-        //alert(" WordsSelect getAnswer called " + JSON.stringify(answerarray))
-        return answerarray.join('/')
+        return selected.map((i) => words[i].word).join('/')
      }
 
      useImperativeHandle(ref, () => ({
@@ -74,7 +71,7 @@ export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
         <div className="leading-loose">
             {
                 words.map((pair, index) => {
-                    return <WordSelect key = {index} group_id={pair.group_id} pair ={pair} addWordToAnswer={addWordToAnswer} removeWordFromAnswer={removeWordFromAnswer} />
+                    return <WordSelect key = {index} index={index} group_id={pair.group_id} pair ={pair} addWordToAnswer={addWordToAnswer} removeWordFromAnswer={removeWordFromAnswer} />
                 })
             }
         </div>

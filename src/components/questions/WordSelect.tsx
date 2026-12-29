@@ -8,9 +8,10 @@ import { playWord } from '../shared/wordAudio'
 interface WordSelectProps {
    // pair: MyProps //{word: string, next_word: string}
     group_id: number
+    index: number              // the chip's position in the sentence
     pair: {word: string, next_word: string}
-    addWordToAnswer: (word: string) => void
-    removeWordFromAnswer: (word: string) => void
+    addWordToAnswer: (index: number) => void
+    removeWordFromAnswer: (index: number) => void
 }
 
 function WordSelect(props: WordSelectProps ) {
@@ -29,9 +30,9 @@ function WordSelect(props: WordSelectProps ) {
 
    let btnClass = 'btn m-0 px-2 rounded-md py-1 bg-gray-200  ';
 
-   let btnClass1 = 'btn mx-0 px-0 py-1 rounded-md';
+   const btnClass1 = 'btn mx-0 px-0 py-1 rounded-md';
 
-   let btnClass2 = 'btn mx-0 pl-1 pr-1 rounded-md ';
+   const btnClass2 = 'btn mx-0 pl-1 pr-1 rounded-md ';
 	
    if (props.pair.word === '.' || props.pair.word === '?') {
     btnClass = btnClass1; // Use btnClass1 if the word is a dot or question mark
@@ -62,16 +63,16 @@ function WordSelect(props: WordSelectProps ) {
         
         const clicked_el = event.target as HTMLSpanElement
         //console.log("WORD SELECT clicked word =****",clicked_el.textContent,"***")
-        let new_clickCount = clickCount + 1
+        const new_clickCount = clickCount + 1
         setClickCount(new_clickCount)
         
         if (clickCount%2 === 1) {
             setOddClickCount(false)
-            props.removeWordFromAnswer(clicked_el.textContent!)
+            props.removeWordFromAnswer(props.index)
         }
         else {
             setOddClickCount(true)
-            props.addWordToAnswer(clicked_el.textContent!)
+            props.addWordToAnswer(props.index)
             
         }
         // play the clicked word (Matilda, or the older Azure voice when she has none yet)

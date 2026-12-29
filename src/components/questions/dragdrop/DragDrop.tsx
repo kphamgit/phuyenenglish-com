@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -43,6 +43,13 @@ const [allItems, setAllItems] = useState<{ [key: string]: SortableItemProps[] }>
   root: [],
   destination_container: []
 });
+
+  // Letter chips: every chip is a single letter (e.g. "b/a/n/a/n/a"), so the chips are drawn
+  // big, which makes them easy to click.
+  const big = useMemo(() => {
+    const labels = props.content?.split('/').map((s) => s.trim()) ?? [];
+    return labels.length > 0 && labels.every((s) => s.length === 1);
+  }, [props.content]);
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeLabel, setActiveLabel] = useState<string | null>(null);
@@ -166,14 +173,15 @@ const [allItems, setAllItems] = useState<{ [key: string]: SortableItemProps[] }>
             <DestinationContainer id="destination_container" 
               items={allItems.destination_container} 
               parent_function={handleSortableItemClick} 
+              big={big}
             />
         </div>
         <div className="flex flex-row bg-orange-300">
           <Container id="root" 
             items={allItems.root} 
-            parent_function={handleSortableItemClick} /></div>
+            parent_function={handleSortableItemClick} big={big} /></div>
         </div>
-        <DragOverlay>{activeId && activeLabel ? <Item id={activeId} label={activeLabel} language={props.content_language}/> : null}</DragOverlay>
+        <DragOverlay>{activeId && activeLabel ? <Item id={activeId} label={activeLabel} language={props.content_language} big={big}/> : null}</DragOverlay>
       </DndContext>
     </div>
   );

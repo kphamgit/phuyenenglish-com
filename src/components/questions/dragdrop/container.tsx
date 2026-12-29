@@ -13,10 +13,11 @@ interface ContainerProps {
   id: string;
   items: SortableItemProps[];
   parent_function?: (item_id: string, container_id: string) => void;
+  big?: boolean; // letter chips: draw each chip as a big square
 }
 
 export default function Container(props: ContainerProps) {
-  const { id, items, parent_function } = props;
+  const { id, items, parent_function, big } = props;
  
 
   const { setNodeRef } = useDroppable({
@@ -42,7 +43,8 @@ export default function Container(props: ContainerProps) {
      
       <div ref={setNodeRef} 
         className={clsx(
-            "flex flex-row m-10 p-1 flex-wrap justify-items-start gap-1",
+            "flex flex-row m-10 p-1 flex-wrap justify-items-start ",
+            big ? "gap-1.5" : "gap-1",
             id === 'container1' ? "bg-gray-100" : "bg-cyan-100"
           )}
         >
@@ -50,7 +52,7 @@ export default function Container(props: ContainerProps) {
         {items.map((item) => { 
           //console.log("container id = ", id, "key = item id=", item.id);
           return (
-          <SortableItem key={item.id} id={item.id} label={item.label} language={item.language} disable={item.disable} parent_function={handdleSortableItemClick} />
+          <SortableItem key={item.id} id={item.id} label={item.label} language={item.language} disable={item.disable} parent_function={handdleSortableItemClick} big={big} />
         )}
         
         )
