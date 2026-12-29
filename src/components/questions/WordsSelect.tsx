@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
+import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
 import WordSelect from './WordSelect';
 import { type ChildRef } from '../TakeQuiz';
 
@@ -9,58 +9,43 @@ interface Props {
  
   export interface MyProps {group_id: number, word: string, next_word: string}
 
-export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
-   
-    const [words, setWords] = useState<MyProps[]>([])
-    const [answerarray, setAnswerArray] = useState<string[]>([])
-    //const livequizflag = useAppSelector((state) => state.livequizflag.value)
-
-    useEffect(() => {
-    const temp_arr = props.content?.split(' ');
-    let my_arr: string[] = []
-    
-    temp_arr?.forEach( word => { 
-        if(word.indexOf('.') >= 0 ) { 
+// "Hi, Tom." -> Hi / , / Tom / . (a final . , ? ! becomes a word of its own), each with the word
+// after it ("" for the last); group_id alternates 0, 1, 0...
+function wordPairs(content: string | undefined): MyProps[] {
+    const my_arr: string[] = []
+    content?.split(' ').forEach( word => {
+        if(word.indexOf('.') >= 0 ) {
                 my_arr.push(word.slice(0, -1))
-                my_arr.push('.') 
+                my_arr.push('.')
         }
         else if (word.indexOf(',') >= 0) {
             my_arr.push(word.slice(0, -1))
-            my_arr.push(',') 
+            my_arr.push(',')
         }
         else if (word.indexOf('?') >= 0) {
             my_arr.push(word.slice(0, -1))
-            my_arr.push('?') 
+            my_arr.push('?')
         }
         else if (word.indexOf('!') >= 0) {
             my_arr.push(word.slice(0, -1))
-            my_arr.push('!') 
+            my_arr.push('!')
         }
         else {
                 my_arr.push(word)
         }
     })
+    return my_arr.map((word, i) => ({
+        group_id: (i % 2 === 0) ? 0 : 1,
+        word,
+        next_word: i < my_arr.length - 1 ? my_arr[i + 1] : '',
+    }))
+}
 
-    let my_arr1 = []
-    for (var i=0; i < my_arr.length; i++) { 
-        let word = my_arr[i]
-        // if i is even, then group_id is 0, else group_id is 1
-        let group_id = (i % 2 === 0) ? 0 : 1
-        let pair: MyProps = {group_id: group_id, word: '', next_word: ''}
-        if (i < (my_arr.length-1)) {
-            pair.word = word
-            pair.next_word = my_arr[i+1]
-        }
-        else {
-            pair.word = word
-            //pair.next_word = "non"
-        }
-        my_arr1.push(pair)
-    }
-    
-    setWords(my_arr1)
-    },[props.content])
-    
+export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
+   
+    // The sentence's words, each with the word after it (for the spacing before punctuation).
+    const words = useMemo(() => wordPairs(props.content), [props.content])
+    const [answerarray, setAnswerArray] = useState<string[]>([])
 
     function addWordToAnswer(word: string) {
         //console.log("addWord ", word)
@@ -69,7 +54,7 @@ export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
 
      function removeWordFromAnswer(word: string) {
         //console.log("remove a word", word)
-       let word_index = answerarray.findIndex(e => e === word )
+       const word_index = answerarray.findIndex(e => e === word )
        setAnswerArray(answerarray.filter((_word, idx) => idx !== word_index))
      }
      
@@ -83,14 +68,15 @@ export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
         getAnswer,
       }));
 
+    // One block, so the words flow as a sentence: QuestionInput centres each question in a
+    // column, which would put loose words (a fragment) one per line.
     return (
-        <>
-            
+        <div className="leading-loose">
             {
                 words.map((pair, index) => {
                     return <WordSelect key = {index} group_id={pair.group_id} pair ={pair} addWordToAnswer={addWordToAnswer} removeWordFromAnswer={removeWordFromAnswer} />
                 })
             }
-        </>
+        </div>
     )
 })
