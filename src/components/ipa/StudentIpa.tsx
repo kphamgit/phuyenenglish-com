@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CloseCorner from "../shared/CloseCorner";
 import RecordButton from "../questions/RecordButton";
 import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
 import { useRecorder } from "../shadowing/useRecorder";
@@ -13,7 +14,7 @@ import {
 
 const scoreClass = (n: number) => (n >= 80 ? "text-green-700" : n >= 60 ? "text-amber-700" : "text-red-700");
 
-export default function StudentIpa({ prompt, hidden }: { prompt: IpaPrompt | null; hidden: boolean }) {
+export default function StudentIpa({ prompt, hidden, onClose }: { prompt: IpaPrompt | null; hidden: boolean; onClose?: () => void }) {
   const urls = useRef(new Map<string, string>());
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const [failed, setFailed] = useState(false);
@@ -103,7 +104,8 @@ export default function StudentIpa({ prompt, hidden }: { prompt: IpaPrompt | nul
 
   return (
     <div hidden={hidden} className="flex flex-col items-center my-4">
-      <div className="w-full max-w-2xl bg-white border-2 border-violet-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+      <div className="relative w-full max-w-2xl bg-white border-2 border-violet-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+        {onClose && <CloseCorner onClose={onClose} />}
         <p className="text-xs uppercase tracking-wide text-violet-700 font-semibold">
           {result ? "IPA Training: your result" : "IPA Training: listen, then repeat"}
         </p>

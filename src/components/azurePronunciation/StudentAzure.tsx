@@ -1,4 +1,5 @@
 import { useState } from "react";
+import CloseCorner from "../shared/CloseCorner";
 import RecordButton from "../questions/RecordButton";
 import { useRecorder } from "../shadowing/useRecorder";
 import {
@@ -14,7 +15,7 @@ import AzureWaveform from "./AzureWaveform";
 // (AzureWaveform, as in the teacher's own check): words shaded by score, labelled as heard.
 // Retry records another attempt.
 
-export default function StudentAzure({ prompt, hidden }: { prompt: AzurePrompt | null; hidden: boolean }) {
+export default function StudentAzure({ prompt, hidden, onClose }: { prompt: AzurePrompt | null; hidden: boolean; onClose?: () => void }) {
   const { recording, converting, take, error: recorderError, record: startRecording, stop, reset } =
     useRecorder({ normalize: true });
   const [scoring, setScoring] = useState(false);
@@ -53,7 +54,8 @@ export default function StudentAzure({ prompt, hidden }: { prompt: AzurePrompt |
 
   return (
     <div hidden={hidden} className="flex flex-col items-center my-4">
-      <div className="w-full max-w-2xl bg-white border-2 border-sky-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+      <div className="relative w-full max-w-2xl bg-white border-2 border-sky-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+        {onClose && <CloseCorner onClose={onClose} />}
         <p className="text-xs uppercase tracking-wide text-sky-700 font-semibold">
           Azure Pronunciation Check · {result ? "your result" : "read aloud, then get your result"}
         </p>

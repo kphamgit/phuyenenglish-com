@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CloseCorner from "../shared/CloseCorner";
 import RecordButton from "../questions/RecordButton";
 import CustomYoutubePlayer from "../shared/CustomYoutubePlayer";
 import AzureWaveform from "../azurePronunciation/AzureWaveform";
@@ -24,7 +25,7 @@ import {
 // the take scored by PhonicsAnalyser. It's a listening exercise, so the letters are shown (under
 // the Play button) only when the teacher ticked "include letters/words"; the result numbers the
 // sounds either way. The sounds are fetched on the first Play and kept for the next ones.
-export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsPrompt | null; hidden: boolean }) {
+export default function StudentPhonics({ prompt, hidden, onClose }: { prompt: PhonicsPrompt | null; hidden: boolean; onClose?: () => void }) {
   const urls = useRef(new Map<string, string>()); // "voice:letter" -> blob url (s- and s differ)
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const [failed, setFailed] = useState(false);
@@ -125,7 +126,8 @@ export default function StudentPhonics({ prompt, hidden }: { prompt: PhonicsProm
 
   return (
     <div hidden={hidden} className="flex flex-col items-center my-4">
-      <div className="w-full max-w-2xl bg-white border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+      <div className="relative w-full max-w-2xl bg-white border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+        {onClose && <CloseCorner onClose={onClose} />}
         <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold">
           {result ? "Phonics: your result" : "Phonics: listen, then repeat"}
         </p>

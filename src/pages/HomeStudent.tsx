@@ -724,35 +724,41 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                                 </button>
                             </div>
                         )}
-                        {/* Keyed by the exercise, so a new one starts clean (no old take or result). */}
+                        {/* Keyed by the exercise, so a new one starts clean (no old take or result). Each
+                            activity's × (top-right) closes it, as Dismiss does for an image or text. */}
                         <StudentShadowing
                             key={shadowingPrompt?.shadowing_id ?? "none"}
                             prompt={shadowingPrompt}
                             hidden={activeKind !== "shadowing"}
+                            onClose={() => setShadowingPrompt(null)}
                         />
                         {/* Keyed by the exercise, so its sounds are fetched afresh. */}
                         <StudentPhonics
                             key={phonicsPrompt?.phonics_id ?? "none"}
                             prompt={phonicsPrompt}
                             hidden={activeKind !== "phonics"}
+                            onClose={() => setPhonicsPrompt(null)}
                         />
                         {/* Keyed by the sentence sent, so a new one starts clean. */}
                         <StudentSlowSpeaking
                             key={slowSpeakingPrompt?.exercise_id ?? "none"}
                             prompt={slowSpeakingPrompt}
                             hidden={activeKind !== "slow_speaking"}
+                            onClose={() => setSlowSpeakingPrompt(null)}
                         />
                         {/* Keyed by the IPA exercise, so its clips and state start clean. */}
                         <StudentIpa
                             key={ipaPrompt?.ipa_id ?? "none"}
                             prompt={ipaPrompt}
                             hidden={activeKind !== "ipa"}
+                            onClose={() => setIpaPrompt(null)}
                         />
                         {/* Keyed by the text sent, so a new one starts clean. */}
                         <StudentAzure
                             key={azurePrompt?.azure_id ?? "none"}
                             prompt={azurePrompt}
                             hidden={activeKind !== "azure"}
+                            onClose={() => setAzurePrompt(null)}
                         />
                         {/* The student's microphone, pinned to the bottom of Playground (mt-auto, in the
                             panel's column): a recording goes to the teacher's Playground tab. Not while

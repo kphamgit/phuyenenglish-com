@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CloseCorner from "../shared/CloseCorner";
 import RecordButton from "../questions/RecordButton";
 import api from "../../api";
 import { EvaluationView } from "./EvaluationView";
@@ -22,7 +23,7 @@ import { useRecorder } from "./useRecorder";
 export const CONNECTED_NOTE =
     "Các âm nối như : zờ, chờ, chìz, zìz, zo/za.., không phát âm rõ và mạnh như tiếng Việt mà phát âm nhẹ nhàng, lướt qua chữ sau.";
 
-export default function StudentShadowing({ prompt, hidden = false }: { prompt: ShadowingPrompt | null; hidden?: boolean }) {
+export default function StudentShadowing({ prompt, hidden = false, onClose }: { prompt: ShadowingPrompt | null; hidden?: boolean; onClose?: () => void }) {
     const { recording, converting, take, error: recorderError, record: startRecording, stop, reset } = useRecorder();
     const [assessing, setAssessing] = useState(false);
     const [result, setResult] = useState<EvaluationResult | null>(null);
@@ -173,7 +174,8 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
     if (result) {
         return (
             <div className="flex flex-col items-center my-4">
-                <div className="w-full max-w-4xl bg-teal-50 border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col gap-3">
+                <div className="relative w-full max-w-4xl bg-teal-50 border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col gap-3">
+                    {onClose && <CloseCorner onClose={onClose} />}
                     <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold text-center">
                         Shadowing: your result
                     </p>
@@ -217,7 +219,8 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
 
     return (
         <div className="flex flex-col items-center my-4">
-            <div className="w-full max-w-4xl bg-teal-50 border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col gap-3">
+            <div className="relative w-full max-w-4xl bg-teal-50 border-2 border-teal-400 rounded-lg shadow-lg p-6 flex flex-col gap-3">
+                {onClose && <CloseCorner onClose={onClose} />}
                 <p className="text-xs uppercase tracking-wide text-teal-700 font-semibold text-center">
                     {speaking
                         ? "Speaking: say the sentence"

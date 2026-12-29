@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CloseCorner from "../shared/CloseCorner";
 import RecordButton from "../questions/RecordButton";
 import { useRecorder } from "../shadowing/useRecorder";
 import SlowSpeakingResultView from "./SlowSpeakingResult";
@@ -15,7 +16,7 @@ import {
 
 // The student's side of the teacher's Slow Speaking send: the sentence, the target sounds, an
 // optional ▶ Play (the words one by one, as a model), then Record / Get Score / Submit, as Phonics.
-export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSpeakingPrompt | null; hidden: boolean }) {
+export default function StudentSlowSpeaking({ prompt, hidden, onClose }: { prompt: SlowSpeakingPrompt | null; hidden: boolean; onClose?: () => void }) {
   const clips = useRef(new Map<string, string>()); // word -> blob url
   const [playing, setPlaying] = useState<"idle" | "loading" | "playing">("idle");
   const [playFailed, setPlayFailed] = useState(false);
@@ -101,7 +102,8 @@ export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSp
 
   return (
     <div hidden={hidden} className="flex flex-col items-center my-4">
-      <div className="w-full max-w-2xl bg-white border-2 border-orange-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+      <div className="relative w-full max-w-2xl bg-white border-2 border-orange-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
+        {onClose && <CloseCorner onClose={onClose} />}
         <p className="text-xs uppercase tracking-wide text-orange-700 font-semibold">
           Slow Speaking
         </p>
