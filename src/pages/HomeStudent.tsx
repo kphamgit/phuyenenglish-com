@@ -4,10 +4,11 @@ import chimeSound from "../assets/chime.mp3";
 import { type LevelProps} from "../components/Level";
 import "../styles/Home.css"
 import Navbar from "../components/Navbar";
+import PendingAssignmentsTable from "../components/PendingAssignmentsTable";
 //import { type RootState } from "../redux/store";
 import TakeQuizLive from "../components/TakeQuizLive";
 import { useDispatch, useSelector } from 'react-redux';
-import { setPendingAssignments } from '../redux/pendingAssignmentsSlice';
+import { setPendingAssignments, type PendingAssignment } from '../redux/pendingAssignmentsSlice';
 import type { RootState } from '../redux/store';
 //import type { WebSocketMessageProps } from "../components/shared/types";
 //import ScoreBoard from "./ScoreBoard";
@@ -16,15 +17,16 @@ import type { RootState } from '../redux/store';
 import { useWebSocket } from "../components/context/WebSocketContext";
 import type { WebSocketMessageProps, VideoSegment, MarkedWord } from "../components/shared/types";
 import { useUserConnections } from "../components/context/UserConnectionsContext";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 export type HomeStudentOutletContext = {
     setFinishedQuizPath: (path: string) => void;
     // Lets quiz pages (e.g. a reading passage) handle clicks on sense-tagged words the same way
     // as the teacher's pushed text: play the audio and add the sense's card to review.
     onMarkedWordClick: (word: Pick<MarkedWord, "text" | "sense_id">) => void;
+    // The units page (Category.tsx): the latest assigned quiz still to do, whose button blinks.
+    blinkQuizId?: number | null;
 };
-import AssignmentModal from "../components/AssignmentModal";
 import CardReview from "../components/CardReview";
 import TakeVideoQuizLive from "../components/TakeVideoQuizLive";
 import StudentLiveVideo from "../components/StudentLiveVideo";
@@ -147,24 +149,52 @@ const HOME_TABS: [HomeTab, string][] = [["playground", "Playground"], ["quizzes"
 function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?: number | null; isStudentStaff?: boolean }) {
     const [levels, setLevels] = useState<LevelProps[]>([]);
     const pendingAssignments = useSelector((state: RootState) => state.pendingAssignments.assignments);
-    const [showAssignmentModal, setShowAssignmentModal] = useState(false);
     // The pending assignments come from the server here, not only at login: they aren't kept over a
     // reload, and the teacher may assign a quiz while the student is logged in. Fetched when the page
     // opens, when the student comes back to the tab, every minute, and at once when the teacher
     // assigns one ("assignment_added", below).
+    const location = useLocation();
+    // The top-level tabs. Playground is shown on login (at "/"); the units and quizzes pages
+    // (/categories/...) are in Quizzes, so opening one (a reload, a pending assignment's link)
+    // switches to Quizzes; so does logging in with assignments pending (below).
+    const [homeTab, setHomeTab] = useState<HomeTab>(location.pathname === "/" ? "playground" : "quizzes");
+    const [tabPath, setTabPath] = useState(location.pathname);
+    if (location.pathname !== tabPath) {
+        setTabPath(location.pathname);
+        if (location.pathname !== "/") setHomeTab("quizzes");
+    }
     const dispatch = useDispatch();
-    const loadPendingAssignments = useCallback(() => {
+    // Resolves to the list (null when it couldn't be loaded).
+    const loadPendingAssignments = useCallback(() =>
         api.get("/api/assignments/pending/")
-            .then((res) => dispatch(setPendingAssignments(res.data.pending_assignments ?? [])))
-            .catch((err) => console.error("Error loading pending assignments:", err));
-    }, [dispatch]);
-    // The toast for a quiz the teacher just assigned: "Unit — Quiz", or null when none / closed.
-    const [assignmentToast, setAssignmentToast] = useState<string | null>(null);
+            .then((res) => {
+                const list: PendingAssignment[] = res.data.pending_assignments ?? [];
+                dispatch(setPendingAssignments(list));
+                return list;
+            })
+            .catch((err) => { console.error("Error loading pending assignments:", err); return null; }),
+    [dispatch]);
+    // The toast for a quiz the teacher just assigned: "Unit — Quiz" and the quiz, or null when none / closed.
+    const [assignmentToast, setAssignmentToast] = useState<{ text: string; quizId: number } | null>(null);
+    // The latest assigned quiz still to do leads the student along the same path as finding a quiz
+    // themselves: its category button on the level page and its button on the units page blink for
+    // as long as it is pending (the student may go in and out of the units page), and stop once it
+    // is done (it leaves the pending list). Accepting the toast, or logging in (or reloading) with
+    // assignments pending, opens Learn's level page.
+    const latestAssignment = pendingAssignments.length
+        ? pendingAssignments.reduce((a, b) => (b.assigned_at > a.assigned_at ? b : a))
+        : null;
+    const blinkCategoryId = latestAssignment?.category_id ?? null;
+    const blinkQuizId = latestAssignment?.quiz_id ?? null;
+    const navigate = useNavigate();
     useEffect(() => {
         const load = loadPendingAssignments;
-        const onVisible = () => { if (document.visibilityState === "visible") load(); };
-        load();
-        const timer = window.setInterval(load, 60_000);
+        const onVisible = () => { if (document.visibilityState === "visible") void load(); };
+        // At login: with assignments pending, open Learn (the latest one's category blinks there).
+        void load().then((list) => {
+            if (list?.length) setHomeTab("quizzes");
+        });
+        const timer = window.setInterval(() => void load(), 60_000);
         document.addEventListener("visibilitychange", onVisible);
         return () => {
             window.clearInterval(timer);
@@ -210,7 +240,6 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     // TakeQuiz reports the path of a quiz it finished (via Outlet context), so the Navbar is
     // re-enabled on the "Quiz Completed" screen. Starting another quiz is a new path, so it's
     // disabled again. Any navigation also clears it, so retaking the same quiz (same path) is disabled too.
-    const location = useLocation();
     const [finishedQuizPath, setFinishedQuizPath] = useState<string | null>(null);
     const [prevPathname, setPrevPathname] = useState(location.pathname);
     if (prevPathname !== location.pathname) {
@@ -218,16 +247,6 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         setFinishedQuizPath(null);
     }
     const inQuiz = /\/take_(video_|reading_)?quiz\//.test(location.pathname) && finishedQuizPath !== location.pathname;
-
-    // The top-level tabs. Playground is shown on login (at "/"); the units and quizzes pages
-    // (/categories/...) are in Quizzes, so opening one (a reload, a pending assignment's link)
-    // switches to Quizzes.
-    const [homeTab, setHomeTab] = useState<HomeTab>(location.pathname === "/" ? "playground" : "quizzes");
-    const [tabPath, setTabPath] = useState(location.pathname);
-    if (location.pathname !== tabPath) {
-        setTabPath(location.pathname);
-        if (location.pathname !== "/") setHomeTab("quizzes");
-    }
 
     // Live activities that arrived while the student wasn't on Playground: the tab's badge, and a
     // toast each (toast: false once closed). One per kind; opening Playground clears them.
@@ -446,10 +465,10 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     useEffect(() => {
         const onAssignment = (data: WebSocketMessageProps) => {
             if (data.message_type !== "assignment_added") return;
-            const added = data.content as { users: string[]; quiz_name: string; unit_name: string };
+            const added = data.content as { users: string[]; quiz_id: number; quiz_name: string; unit_name: string };
             if (!added?.users?.includes(name)) return;
             loadPendingAssignments();
-            setAssignmentToast(`${added.unit_name} — ${added.quiz_name}`);
+            setAssignmentToast({ text: `${added.unit_name} — ${added.quiz_name}`, quizId: added.quiz_id });
             chimeAudioRef.current?.play().catch(() => {});
         };
         eventEmitter?.on("message", onAssignment);
@@ -617,19 +636,6 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                         ))}
                     </div>
                         <div className="ml-auto flex items-center gap-2 pb-2">
-                            {/* On every tab, left of Vocabulary Review; Start in it opens the quiz in Learn. */}
-                            {pendingAssignments.length > 0 && (
-                                <button
-                                    onClick={() => setShowAssignmentModal(true)}
-                                    disabled={inQuiz}
-                                    className={`flex items-center gap-1 px-3 py-1 bg-red-100 border border-red-400 rounded-md text-sm font-medium text-red-700 whitespace-nowrap hover:bg-red-200 ${
-                                        inQuiz ? "opacity-50 cursor-not-allowed" : ""
-                                    }`}
-                                >
-                                    <span className="text-red-600">★</span>
-                                    Pending Assignments ({pendingAssignments.length})
-                                </button>
-                            )}
                             <button
                                 onClick={() => setShowVocabReview(true)}
                                 disabled={inQuiz}
@@ -646,9 +652,10 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                     </div>
                     {/* Learn: the level tabs and the selected level's panel: the level's page (its
                         description and categories) or, once one is opened, the units and quizzes pages
-                        (kept mounted, hidden, on Playground). It fills the screen (see Navbar). */}
+                        (kept mounted, hidden, on Playground). It fills the screen (see Navbar), less the
+                        pending assignments' table on its right, when there are any. */}
                     <div role="tabpanel" aria-label="Learn" hidden={homeTab !== "quizzes"}
-                        className={`bg-cyan-200 min-h-screen px-10 py-3 ${homeTab === "quizzes" ? "flex flex-col" : "hidden"}`}>
+                        className={`bg-cyan-200 min-h-screen px-10 py-3 gap-4 ${homeTab === "quizzes" ? "flex flex-row" : "hidden"}`}>
                         <Navbar
                             role="student"
                             levels={levels}
@@ -656,16 +663,16 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                             allLevelsOpen={isStudentStaff}
                             showDescriptions={isStudentStaff}
                             disabled={inQuiz}
+                            blinkCategoryId={blinkCategoryId}
                         >
-                            <Outlet context={{ setFinishedQuizPath, onMarkedWordClick: handleMarkedWordClick } satisfies HomeStudentOutletContext} />
+                            <Outlet context={{
+                                setFinishedQuizPath, onMarkedWordClick: handleMarkedWordClick, blinkQuizId,
+                            } satisfies HomeStudentOutletContext} />
                         </Navbar>
+                        {pendingAssignments.length > 0 && (
+                            <PendingAssignmentsTable assignments={pendingAssignments} levels={levels} />
+                        )}
                     </div>
-                    {showAssignmentModal && pendingAssignments.length > 0 && (
-                        <AssignmentModal
-                            assignments={pendingAssignments}
-                            onClose={() => setShowAssignmentModal(false)}
-                        />
-                    )}
                     {/* Playground: the teacher's live activities (image, video, text, Shadowing,
                         phonics, IPA). They arrive in any tab; while the student is on Quizzes they wait
                         here, and a toast and the tab's badge say so. */}
@@ -803,18 +810,23 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                         <div role="status" className="rounded-lg border-2 border-red-400 bg-white p-3 shadow-xl">
                             <div className="flex items-start gap-2">
                                 <p className="flex-1 text-sm text-gray-800">
-                                    ★ Your teacher gave you a new assignment: <span className="font-semibold">{assignmentToast}</span>
+                                    ★ Your teacher gave you a new assignment: <span className="font-semibold">{assignmentToast.text}</span>
                                     {inQuiz ? ". Open it once you finish this quiz." : "."}
                                 </p>
                                 <button onClick={() => setAssignmentToast(null)} aria-label="Close" className="text-gray-500 hover:text-gray-800">✕</button>
                             </div>
                             <button
-                                onClick={() => { setAssignmentToast(null); setShowAssignmentModal(true); }}
+                                onClick={() => {
+                                    // Learn's level page, where the latest assigned quiz's category blinks.
+                                    setAssignmentToast(null);
+                                    navigate("/");
+                                    setHomeTab("quizzes");
+                                }}
                                 disabled={inQuiz}
                                 title={inQuiz ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
                                 className="mt-2 rounded-md bg-red-600 px-3 py-1 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                View assignments
+                                Show me
                             </button>
                         </div>
                     )}

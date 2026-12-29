@@ -19,7 +19,8 @@ const LEVEL_PANEL = "bg-sky-50";
 // allLevelsOpen (student staff): every level can be opened, none dimmed.
 // showDescriptions (student staff): on the level page, each level's row has an arrow on the panel's
 // right edge (like the chat box's) that slides its description out, and back.
-export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, showDescriptions = false, disabled = false, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; showDescriptions?: boolean; disabled?: boolean; children?: ReactNode }) {
+// blinkCategoryId: the category of the latest assigned quiz still to do: its button's border blinks.
+export default function Navbar({ levels, userLevel = null, allLevelsOpen = false, showDescriptions = false, disabled = false, blinkCategoryId = null, children }: { role: string; levels: LevelProps[] | null; userLevel?: number | null; allLevelsOpen?: boolean; showDescriptions?: boolean; disabled?: boolean; blinkCategoryId?: number | null; children?: ReactNode }) {
     const navigate = useNavigate();
     const { pathname } = useLocation();
     // The level whose tab was clicked last; null = none yet.
@@ -103,7 +104,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                         {levelCategories.map((category) => dimmed ? (
                                             // Above the student's level: shown, but it can't be opened.
                                             <span key={category.id} aria-disabled="true"
-                                                className="rounded-lg bg-[#40e0d0] px-3 py-1.5 text-sm font-semibold text-gray-900 shadow">
+                                                className={`rounded-lg border border-teal-100 bg-[#40e0d0] px-3 py-1.5 text-sm font-semibold text-gray-900 shadow ${category.id === blinkCategoryId ? "assignment-blink" : ""}`}>
                                                 {category.name}
                                             </span>
                                         ) : (
@@ -111,7 +112,7 @@ export default function Navbar({ levels, userLevel = null, allLevelsOpen = false
                                                 key={category.id}
                                                 to={`/categories/${category.id}`}
                                                 onClick={() => setChosenLevel(level.id)}
-                                                className="rounded-lg bg-[#40e0d0] px-3 py-1.5 text-sm font-semibold text-gray-900 shadow transition hover:bg-[#2cc5b6] active:scale-95"
+                                                className={`rounded-lg border border-teal-100 bg-[#40e0d0] px-3 py-1.5 text-sm font-semibold text-gray-900 shadow transition hover:bg-[#2cc5b6] active:scale-95 ${category.id === blinkCategoryId ? "assignment-blink" : ""}`}
                                             >
                                                 {category.name}
                                             </Link>

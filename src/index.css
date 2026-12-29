@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* A category button whose quiz the teacher just assigned (Navbar): its border blinks red until the
+   student opens the category. */
+@keyframes assignment-blink {
+  0%, 100% { border-color: #dc2626; box-shadow: 0 0 0 3px #dc2626; }
+  50% { border-color: transparent; box-shadow: 0 0 0 3px transparent; }
+}
+.assignment-blink { animation: assignment-blink 1s ease-in-out infinite; }
+
 /* The whole app's font. */
 div {
   font-family: Arial, sans-serif;

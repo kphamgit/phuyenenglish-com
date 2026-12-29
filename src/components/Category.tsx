@@ -1,6 +1,7 @@
 import "../styles/Note.css"
 //import type { CategoryProps } from "./Category";
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import type { HomeStudentOutletContext } from "../pages/HomeStudent";
 import api from "../api";
 import { useEffect, useState } from "react";
 import ReadingDisplay from "./ReadingDisplay";
@@ -33,6 +34,9 @@ function Category() {
     const [id, setId] = useState<number>(0);
 
     const navigate = useNavigate();
+    // The latest assigned quiz still to do: its button blinks (HomeStudent).
+    const outletContext = useOutletContext<HomeStudentOutletContext | undefined>();
+    const blinkQuizId = outletContext?.blinkQuizId ?? null;
 
 
     // student_staff users get a "?" button next to each quiz that shows its description.
@@ -134,7 +138,9 @@ function Category() {
                                 <div key={quiz.id} className="px-6 my-1 flex items-center">
                                     <span>{quiz.quiz_number}.</span>
 
-                                    <button className=' px-2 rounded-md hover:underline' onClick={() => open_quiz(quiz)}>
+                                    <button
+                                        className={`ml-1 rounded-md border-[0.5px] border-teal-100 bg-[#40e0d0] px-2 py-0.5 text-gray-900 transition hover:bg-[#2cc5b6] active:scale-95 ${quiz.id === blinkQuizId ? "assignment-blink" : ""}`}
+                                        onClick={() => open_quiz(quiz)}>
                                         {quiz.name}
                                     </button>
                                     {results[quiz.id] !== undefined && (
