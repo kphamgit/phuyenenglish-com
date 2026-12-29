@@ -1,7 +1,7 @@
 import api from '../../api';
 
 // IPA Cloze questions (format 16): the student types a word's sounds in shorthand, slashes included
-// ("piːs" is /pees/; the list is Django's api/ipa_aliases.json). The content marks each blank with
+// ("piːs" is /pees/; the forms are the teacher app's Phoneme Aliases, kept in Django). The content marks each blank with
 // its English word and answer in square brackets, separated by "|": "I [miss | /mɪs/] my family."
 // The student sees the sentence with a box under "miss". A blank may list several right answers with
 // "*" ("[piece | /pees/*/pis/]"). Django turns both the answer and the key into IPA and compares them
@@ -28,10 +28,9 @@ export function ipaClozeParts(content: string): IpaClozePart[] {
   return parts
 }
 
-// What can be a button above the blanks (Django's api/ipa_cloze.symbol_buttons): IPA symbols typed as
-// is ("ɪ") and the multi-letter shorthand ("ee", "sh"…), each typing its own text, with the IPA it
-// stands for (a hover hint). Empty if Django can't be asked.
-export interface IpaButtons { buttons: string[]; ipa: Record<string, string> }
+// The sounds that can be a button above the blanks (Django's api/ipa_cloze.symbol_buttons), each typing
+// its text: the sound's form ("sh" for ʃ), else its IPA symbol ("ɪ"). Empty if Django can't be asked.
+export interface IpaButton { ipa: string; text: string }
 
-export const fetchIpaSymbolButtons = (): Promise<IpaButtons> =>
-  api.get('/api/ipa_cloze/symbols/').then((res) => res.data as IpaButtons).catch(() => ({ buttons: [], ipa: {} }))
+export const fetchIpaSymbolButtons = (): Promise<IpaButton[]> =>
+  api.get('/api/ipa_cloze/symbols/').then((res) => (res.data?.buttons ?? []) as IpaButton[]).catch(() => [])

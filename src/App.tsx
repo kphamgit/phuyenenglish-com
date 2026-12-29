@@ -9,7 +9,8 @@ import Category from "./components/Category"
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Logout from "./pages/Logout"
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useEffect } from "react"
+import { loadPhonemeAliases } from "./components/azurePronunciation/phonemeAliases"
 
 
 const Home = lazy(() => import("./pages/Home"))
@@ -26,6 +27,9 @@ function RegisterAndLogout() {
 }
 
 function App() {
+  // The phoneme labels (teacher app → Phoneme Aliases), for the IPA shown in the speaking views.
+  useEffect(() => { void loadPhonemeAliases(); }, []);
+
   return (
     <Suspense fallback={<div>Loading...</div>}>
     <QueryClientProvider client={queryClient}>

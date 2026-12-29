@@ -2,9 +2,9 @@ import { useMemo } from "react";
 import type { QuestionAttemptAssesmentResultsProps } from "../shared/types";
 import { ipaClozeParts } from "../questions/ipaCloze";
 
-// The result of an IPA Cloze question (format 16): the sentence with each blank's word followed by its right answer
-// (in shorthand, as the teacher wrote them), then the student's own, wrong ones in red and struck
-// through. Answers were compared as IPA, so a right one may be spelled differently from the key.
+// The result of an IPA Cloze question (format 16): the sentence with each blank's word followed by its right answers
+// (in today's shorthand, from Django: results' "answers"; as the teacher wrote them for older results),
+// then the student's own, wrong ones in red and struck through. Answers were compared as IPA, so a right one may be spelled differently from the key.
 // Below, Django's reason for each answer it couldn't read ("i" isn't allowed: use the IPA symbol ɪ…).
 
 type Props = {
@@ -22,7 +22,8 @@ const IpaClozeExplanation = ({ content, processQuestionResults }: Props) => {
     const result = results[part.index]
     const word = <span>{part.word} </span>  // "I miss /mɪs/ my family."
     if (mode === "answer_key") {
-      return <span key={i}>{word}<b className="text-green-700">{part.answer.split('*').map((a) => a.trim()).join(' or ')}</b></span>
+      const right = result?.answers?.length ? result.answers : part.answer.split('*').map((a) => a.trim())
+      return <span key={i}>{word}<b className="text-green-700">{right.join(' or ')}</b></span>
     }
     const given = result?.user_answer || '(empty)'
     return <span key={i}>{word}{result?.error_flag

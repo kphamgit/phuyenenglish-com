@@ -1,19 +1,20 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { type ChildRef } from '../TakeQuiz';
-import { IPA_CLOZE_SEPARATOR, fetchIpaSymbolButtons, ipaClozeParts } from './ipaCloze';
+import { IPA_CLOZE_SEPARATOR, fetchIpaSymbolButtons, ipaClozeParts, type IpaButton } from './ipaCloze';
 
 // An IPA Cloze question (format 16): the English sentence with a box under each blank's word
 // ("I [miss | /mɪs/] my family." shows "I miss my family." with a box under "miss"), where the student
 // types its sounds in shorthand, slashes included (/mɪs/). The answer is the boxes joined with "|" (see ipaCloze.ts).
-// Above them, a button for each symbol or shorthand the teacher chose for the question
-// (scoring_options.ipa_buttons, e.g. ɪ, ee, sh; for a question saved before that choice existed, all of
-// them): it types its text where the cursor is, in the box last used (the first box before any is used).
+// Above them, a button for each sound the teacher chose for the question (scoring_options.ipa_buttons,
+// by IPA: ɪ, iː, ʃ; for a question saved before that choice existed, all of them), showing and typing
+// the sound's form from the phoneme list (ɪ, ee, sh) where the cursor is, in the box last used (the
+// first box before any is used).
 // With hideWords (the question's hide_text) the words aren't shown: only the boxes, filled in from the
 // question's audio.
 
 interface Props {
   content: string | undefined;
-  buttons?: unknown;  // the question's scoring_options.ipa_buttons
+  buttons?: unknown;  // the question's scoring_options.ipa_buttons (sounds, in IPA)
   hideWords?: boolean;  // the question's hide_text
 }
 
@@ -21,13 +22,15 @@ export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: c
   const parts = useMemo(() => ipaClozeParts(content ?? ''), [content])
   const blankCount = parts.filter((p) => p.type === 'blank').length
   const [values, setValues] = useState<string[]>([])
-  const chosenButtons = Array.isArray(chosen) ? chosen.filter((b): b is string => typeof b === 'string') : null
-  const [all, setAll] = useState<{ buttons: string[]; ipa: Record<string, string> }>({ buttons: [], ipa: {} })
-  const buttons = chosenButtons ?? all.buttons
+  const chosenSounds = Array.isArray(chosen) ? chosen.filter((b): b is string => typeof b === 'string') : null
+  const [all, setAll] = useState<IpaButton[]>([])
+  const buttons = chosenSounds
+    ? chosenSounds.map((ipa) => all.find((b) => b.ipa === ipa)).filter((b): b is IpaButton => !!b)
+    : all
   const inputs = useRef<(HTMLInputElement | null)[]>([])
   const lastBlank = useRef(0)
 
-  useEffect(() => {  // all the buttons (for an old question) and the IPA hints
+  useEffect(() => {  // every sound's button: its form, today
     let live = true
     fetchIpaSymbolButtons().then((b) => { if (live) setAll(b) })
     return () => { live = false }
@@ -63,10 +66,10 @@ export const IpaClozeInputs = forwardRef<ChildRef, Props>(({ content, buttons: c
       <div className='flex flex-wrap items-center justify-center gap-1 mb-6 text-sm text-gray-600'>
         Type:
         {buttons.map((b) => (
-          <button key={b} type='button' title={all.ipa[b] && all.ipa[b] !== b ? `${b} = ${all.ipa[b]}` : `Type ${b}`}
-            onMouseDown={(e) => e.preventDefault()} onClick={() => insert(b)}
+          <button key={b.ipa} type='button' title={b.text !== b.ipa ? `${b.text} = ${b.ipa}` : `Type ${b.text}`}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => insert(b.text)}
             className='px-2 py-0.5 rounded border border-sky-300 bg-sky-100 text-gray-900 text-lg leading-none hover:bg-sky-200'>
-            {b}
+            {b.text}
           </button>
         ))}
       </div>

@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import RecordButton from "../questions/RecordButton";
 import { useRecorder } from "../shadowing/useRecorder";
 import SlowSpeakingResultView from "./SlowSpeakingResult";
+import SlowSpeakingSentence, { SlowSpeakingInstruction } from "./SlowSpeakingSentence";
 import {
   isTargetBreak,
   loadWordClips,
   playWords,
   scoreSlowSpeaking,
   submitSlowSpeakingTake,
-  targetSoundsText,
   type SlowSpeakingPrompt,
   type SlowSpeakingResult,
 } from "./slowSpeakingClient";
@@ -27,7 +27,6 @@ export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSp
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [handIn, setHandIn] = useState<"idle" | "sending" | "sent">("idle");
   const error = recorderError ?? submitError;
-
   // The clips are released when the exercise is replaced (this component is keyed by it).
   useEffect(() => {
     const kept = clips.current;
@@ -38,6 +37,10 @@ export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSp
   }, []);
 
   if (!prompt) return null;
+
+  // a teacher's target break ("|", don't link) after word i
+  const breakAfter = (i: number) =>
+    !!prompt.target_breaks && i < prompt.words.length - 1 && isTargetBreak(prompt.target_breaks, i);
 
   const play = async () => {
     if (playing !== "idle") return;
@@ -100,27 +103,12 @@ export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSp
     <div hidden={hidden} className="flex flex-col items-center my-4">
       <div className="w-full max-w-2xl bg-white border-2 border-orange-400 rounded-lg shadow-lg p-6 flex flex-col items-center gap-3 text-center">
         <p className="text-xs uppercase tracking-wide text-orange-700 font-semibold">
-          {result ? "Slow Speaking: your result" : "Slow Speaking: say it slowly, word by word"}
+          Slow Speaking
         </p>
-        <p className="m-0 text-3xl font-bold tracking-wide text-gray-900">
-          {prompt.target_breaks
-            ? prompt.words.map((w, i) => (
-                <span key={i}>
-                  {w}
-                  {i < prompt.words.length - 1 && (isTargetBreak(prompt.target_breaks, i)
-                    ? <span className="px-2 text-orange-600" aria-label="pause">|</span>
-                    : " ")}
-                </span>
-              ))
-            : prompt.words.join("  ·  ")}
-        </p>
-        <p className="m-0 text-base text-gray-800">
-          {prompt.target_breaks
-            ? "Say every word clearly, with a short pause at every |: don’t link those words."
-            : "Say every word clearly, with a short pause after each one: don’t link the words."} Make the
-          ending <span className="font-mono text-xl font-bold text-orange-800">{targetSoundsText(prompt.target_sound).replace(" and ", " or ")}</span> clear.
-        </p>
-        {prompt.listen_first && (
+        <SlowSpeakingSentence words={prompt.words} breakAfter={breakAfter} targetSound={prompt.target_sound} />
+        {/* The instruction and Listen are for before a try: hidden while a result shows (Retry brings them back). */}
+        {!result && <SlowSpeakingInstruction targetSound={prompt.target_sound} />}
+        {!result && prompt.listen_first && (
           <button
             onClick={() => void play()}
             disabled={playing !== "idle" || recording}
@@ -133,7 +121,8 @@ export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSp
         {playFailed && <p className="text-sm text-red-700">Couldn't load the words.</p>}
 
         {result ? (
-          <>
+          // The result: a section of its own, on a light background, under the working part.
+          <section aria-label="Your result" className="w-full mt-2 rounded-lg border border-sky-200 bg-sky-50 p-4 flex flex-col items-center gap-3">
             <SlowSpeakingResultView result={result} audioUrl={take?.url} />
             <div className="flex flex-wrap items-center justify-center gap-3">
               {handIn !== "sent" && (
@@ -154,7 +143,7 @@ export default function StudentSlowSpeaking({ prompt, hidden }: { prompt: SlowSp
               </button>
             </div>
             {handIn === "sent" && <p className="text-sm text-green-700">✓ Sent to your teacher.</p>}
-          </>
+          </section>
         ) : (
           <>
             <div className="w-full">

@@ -139,6 +139,16 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     const ssmlLabelId = useId();
     const helpId = useId();
     const [sentence, setSentence] = useState("");
+    // Normal Speaking: whether a reference audio goes with the sentence (the students never hear
+    // it; it's only for scoring Word Stress). Without one, only Connected Speech can be checked (or
+    // nothing, with No assessments), and the Reference Audio and Word Stress sections are hidden.
+    // Shadowing always has one: the students listen to it.
+    const [sendReference, setSendReference] = useState(false);
+    // Send To Students' "No assessments": the teacher scores by ear. The students get no Get Score
+    // button; Submit sends their recording straight to the teacher's results (no evaluation). In
+    // Normal Speaking it also means no reference audio: nothing would play or use it.
+    const [noAssessment, setNoAssessment] = useState(false);
+    const withReference = mode !== "speaking" || (sendReference && !noAssessment);
     // Google Neural / Amazon Polly only: optional SSML for the reference audio (blank = speak the sentence).
     // Students still see, and are scored on, the reference sentence.
     const [ssml, setSsml] = useState("");
@@ -223,7 +233,8 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     // and how much of the reference's stressed/unstressed contrast the student must reach.
     // One field per stress word; sent to the analyzer as "accept, apology".
     const [stressWordList, setStressWordList] = useState<string[]>([""]);
-    const stressWords = stressWordList.map((w) => w.trim()).filter(Boolean).join(", ");
+    // None without a reference audio: Django checks word stress only against one.
+    const stressWords = withReference ? stressWordList.map((w) => w.trim()).filter(Boolean).join(", ") : "";
     // A sentence sent to students must check something: connected speech (the box, with targeted
     // words) or stress words. With neither, Send waits.
     const nothingChecked = !strictConnectedSpeech && targetedWords.trim() === "" && stressWords === "";
@@ -279,9 +290,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     const [sentId, setSentId] = useState<string | undefined>(undefined);
     // Which Send button is in flight ("shadowing" / "speaking"), null when none.
     const [sending, setSending] = useState<"shadowing" | "speaking" | null>(null);
-    // Send To Students' "No assessments": the teacher scores by ear. The students get no Get Score
-    // button; Submit sends their recording straight to the teacher's results (no evaluation).
-    const [noAssessment, setNoAssessment] = useState(false);
 
     // "Save sentence": keep a reference you like in the audio library (/api/shadowing/save_sentence/).
     // savedSentence remembers which reference (by its object URL) was saved, so it isn't saved twice.
@@ -343,7 +351,7 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
             setStressVietList([...stressWordList.map((_, i) => stressVietList[i] ?? ""), ""]);
         }
     };
-    const referenceReady = reference !== null && reference.sentence === text
+    const referenceReady = withReference && reference !== null && reference.sentence === text
         && (reference.source === "s3" || reference.ssml === "" || reference.ssml === ssml.trim());
     // The SSML helper buttons work on what's in the SSML box (or the sentence if it's empty), so
     // they can be used in either order; pressing one again replaces what it added before.
@@ -616,6 +624,10 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
             if (noAssessment) form.append("no_assessment", "true");
             const res = await api.post("/api/shadowing/send/", form);
             setSentId(res.data.shadowing_id);
+            // "No assessments" and Normal Speaking's "Send a reference audio" are for this send only:
+            // the next sentence starts again with neither ticked.
+            setNoAssessment(false);
+            setSendReference(false);
         } catch (err) {
             console.error("Shadowing: sending to students failed:", err);
             const message = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
@@ -628,676 +640,737 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     return (
         <div className="bg-gray-200 p-3 rounded-md flex flex-col gap-3">
             <h3 className="text-lg font-bold">{mode === "speaking" ? "Speaking" : "Shadowing"}</h3>
-            <p className="m-0 text-base text-red-800 leading-relaxed">
-                {mode === "shadowing" ? (
-                    <>
-                        Students listen to a model sentence and repeat it, copying its rhythm, stress, linking and
-                        melody. Choose or generate the reference audio, set what to check, then Send For Shadowing:
-                        the students get a ▶ Play button, the sentence (with its Vietnamese pronunciation code and
-                        linking hints), and Record / Get Score / Submit. Their takes are scored against your reference.
-                    </>
-                ) : (
-                    <>
-                        Students read a sentence and say it on their own, without hearing it first: does the student
-                        know how it sounds? Choose or generate the reference audio, set what to check, then Send For
-                        Speaking: the students get the sentence with its stress marks only (no ▶ Play button, no
-                        Vietnamese pronunciation code, no linking hints), and Record / Get Score / Submit. Their takes
-                        are still scored against your reference.
-                    </>
-                )}
-            </p>
-            {/* Reference Audio: a sentence saved in S3, or a new one made with a TTS provider. */}
-            <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
-                <legend className="px-1 text-sm font-semibold">Reference Audio</legend>
-                <label className="flex flex-wrap items-center gap-2">
-                    <span>Use audio from</span>
-                    <select
-                        value={audioSource}
-                        onChange={(e) => changeAudioSource(e.target.value as "s3" | "tts")}
-                        className="bg-white border border-gray-400 rounded-md p-2"
-                    >
-                        <option value="s3">From Database (pointing to S3 storage)</option>
-                        <option value="tts">Generate from a TTS Provider</option>
-                    </select>
-                </label>
-                {audioSource === "s3" ? (
-                    <div className="flex flex-col gap-2">
-                        <form
-                            onSubmit={(e) => { e.preventDefault(); void searchSaved(); }}
-                            className="flex flex-wrap items-center gap-2"
-                        >
-                            <input
-                                type="search"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Keyword, e.g. apology"
-                                aria-label="Search saved sentences"
-                                className="min-w-0 flex-1 bg-white border border-gray-400 rounded-md p-2"
-                            />
-                            <button
-                                type="submit"
-                                disabled={searching}
-                                className="text-white bg-blue-600 p-2 rounded-md hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {searching ? "Searching…" : "Search Database"}
-                            </button>
-                        </form>
-                        <p className="text-xs text-gray-600">
-                            Searches the audio library: the sentences saved here (listed first) and the audio saved
-                            from question forms. Finds the ones that contain every word you type, in the sentence or
-                            its keywords. Leave it blank to list the newest. Check one to use it as the reference.
-                        </p>
-                        {searchError && <p className="text-sm text-red-700" role="alert">{searchError}</p>}
-                        {searchResults && (searchResults.length === 0 ? (
-                            <p className="text-sm text-gray-700">No audio in the library matches.</p>
-                        ) : (
-                            <ul className="flex flex-col gap-2 max-h-96 overflow-y-auto">
-                                {searchResults.map((saved) => {
-                                    const checked = reference?.savedId === saved.id;
-                                    const details = [
-                                        savedLabel(saved),
-                                        new Date(saved.created_at).toLocaleDateString(),
-                                        saved.made_for === "question" ? "saved from a question" : "",
-                                        saved.keywords.length > 0 ? `keywords: ${saved.keywords.join(", ")}` : "",
-                                    ].filter(Boolean).join(" · ");
-                                    return (
-                                        <li
-                                            key={saved.id}
-                                            className={`rounded-md border bg-white p-2 ${checked ? "border-blue-600 ring-1 ring-blue-600" : "border-gray-300"}`}
-                                        >
-                                            <label className="flex items-start gap-2 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={checked}
-                                                    disabled={loadingSavedId !== null}
-                                                    onChange={() => void toggleSaved(saved)}
-                                                    className="mt-1"
-                                                />
-                                                <span className="flex flex-col">
-                                                    <span className="flex flex-wrap items-center gap-2">
-                                                        <span className="font-medium">{saved.text}</span>
-                                                        <PlayButton src={saved.url} label={saved.text} />
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                // Keep the click from toggling the row's checkbox.
-                                                                e.preventDefault();
-                                                                e.stopPropagation();
-                                                                void downloadSavedWav(saved);
-                                                            }}
-                                                            disabled={downloadingSavedId !== null}
-                                                            className="text-xs text-gray-800 bg-gray-300 px-2 py-0.5 rounded-md hover:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed"
-                                                            title="Save this audio as a 16 kHz mono WAV"
-                                                        >
-                                                            {downloadingSavedId === saved.id ? "Converting…" : "Download"}
-                                                        </button>
-                                                    </span>
-                                                    <span className="text-xs text-gray-600">
-                                                        {details}
-                                                        {loadingSavedId === saved.id && " · Loading…"}
-                                                    </span>
-                                                </span>
-                                            </label>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        ))}
-                        {reference?.source === "s3" && text && !referenceReady && (
-                            <p className="text-sm text-amber-700">
-                                The reference sentence has been changed, so it no longer matches the selected audio.
-                                Change it back, or pick another audio.
-                            </p>
-                        )}
-                    </div>
-                ) : (
-                    <>
-                    {/* The sentence is typed only for a new TTS reference; a saved one brings its own. */}
-                    <label className="flex flex-col gap-1">
-                        Reference sentence
-                        <input
-                            value={sentence}
-                            onChange={(e) => setSentence(e.target.value)}
-                            placeholder="e.g. I think this is a very good idea."
-                            className="bg-white border border-gray-400 rounded-md p-2"
-                        />
-                    </label>
-                    {/* Sentences here; sounds, letters and word lists go to the Phonics tab. */}
-                    <p className="m-0 text-sm text-gray-600 leading-relaxed">
-                        Note: normal sentences work best, e.g. <span className="font-semibold text-red-700">"I think this is a very good idea."</span>,{" "}
-                        <span className="font-semibold text-red-700">"She lives in a big house."</span> or <span className="font-semibold text-red-700">"When it rains, we stay at home."</span>{" "}
-                        A sentence can contain commas. To practise single sounds, letters or lists of words, such as{" "}
-                        <span className="font-semibold text-red-700">"z, z, is"</span>, <span className="font-semibold text-red-700">"ease, easy"</span> or <span className="font-semibold text-red-700">"s-, s-, miss"</span>, use the{" "}
-                        <b>Phonics</b> tab instead.
-                    </p>
-                    {SSML_PROVIDERS.includes(provider) && (
-                        <div className="flex flex-col gap-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span id={ssmlLabelId}>SSML (optional, Google Neural and Amazon Polly only)</span>
-                                <button
-                                    type="button"
-                                    onClick={addProsody}
-                                    disabled={!text}
-                                    className={`${ssmlButton} ${!text ? "opacity-50 cursor-not-allowed" : ""}`}
-                                    title={`Wrap the SSML (or the sentence) in <prosody rate="${prosodyRate}">`}
-                                >
-                                    Add prosody
-                                </button>
-                                <select
-                                    value={prosodyRate}
-                                    onChange={(e) => setProsodyRate(e.target.value as (typeof PROSODY_RATES)[number])}
-                                    aria-label="Prosody rate"
-                                    className="text-sm bg-white border border-gray-400 rounded-md px-1 py-0.5"
-                                >
-                                    {PROSODY_RATES.map((r) => <option key={r} value={r}>{r}</option>)}
-                                </select>
-                                <button
-                                    type="button"
-                                    onClick={addPauses}
-                                    disabled={!text}
-                                    className={`${ssmlButton} ${!text ? "opacity-50 cursor-not-allowed" : ""}`}
-                                    title={`Put a ${pauseMs} ms pause between every word of the SSML (or the sentence)`}
-                                >
-                                    Add pauses between words
-                                </button>
-                                <select
-                                    value={pauseMs}
-                                    onChange={(e) => setPauseMs(Number(e.target.value))}
-                                    aria-label="Pause between words"
-                                    className="text-sm bg-white border border-gray-400 rounded-md px-1 py-0.5"
-                                >
-                                    {PAUSE_MS.map((ms) => <option key={ms} value={ms}>{ms} ms</option>)}
-                                </select>
-                            </div>
-                            <textarea
-                                aria-labelledby={ssmlLabelId}
-                                value={ssml}
-                                onChange={(e) => setSsml(e.target.value)}
-                                rows={2}
-                                placeholder={`e.g. I ${DEFAULT_PAUSE} accept ${DEFAULT_PAUSE} your apology.`}
-                                className="bg-white border border-gray-400 rounded-md p-2 font-mono text-sm"
-                            />
-                            <span className="text-xs text-gray-600">
-                                Used only to make the reference audio (blank = speak the sentence). Students see, and are
-                                scored on, the reference sentence. Tags: <code>{DEFAULT_PAUSE}</code>,{" "}
-                                <code>{'<prosody rate="slow">…</prosody>'}</code>, <code>{"<emphasis>…</emphasis>"}</code>.
-                                The <code>{"<speak>"}</code> wrapper is added for you.
-                            </span>
-                            {ssmlMismatch && (
-                                <span className="text-sm text-amber-700">
-                                    The SSML doesn't say the same words as the reference sentence. Students are scored on the
-                                    sentence, so make them match.
-                                </span>
-                            )}
-                        </div>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                        <label className="flex flex-col gap-1">
-                            <span className="text-sm">Provider</span>
-                            <select
-                                value={provider}
-                                onChange={(e) => setProvider(e.target.value as Provider)}
-                                className="bg-white border border-gray-400 rounded-md p-2"
-                            >
-                                <option value="elevenlabs">ElevenLabs</option>
-                                <option value="google">Google (Chirp 3 HD)</option>
-                                <option value="google_neural">Google Neural (SSML)</option>
-                                <option value="polly">Amazon Polly (SSML)</option>
-                            </select>
-                        </label>
-                        <label className="flex flex-col gap-1 flex-1 min-w-48">
-                            <span className="text-sm">Voice</span>
-                            <select
-                                value={voice}
-                                onChange={(e) => setVoices((v) => ({ ...v, [provider]: e.target.value }))}
-                                disabled={provider === "elevenlabs" && elevenVoices.length === 0}
-                                className="bg-white border border-gray-400 rounded-md p-2"
-                            >
-                                {provider === "elevenlabs" ? (
-                                    elevenVoices.length === 0 ? (
-                                        <option value={voice}>{voicesError ? "Voices unavailable" : "Loading voices…"}</option>
-                                    ) : (
-                                        elevenVoices.map((v) => (
-                                            <option key={v.name} value={v.name}>{v.name} - {v.description}</option>
-                                        ))
-                                    )
-                                ) : provider === "google" ? (
-                                    CHIRP3_VOICES.map((v) => (
-                                        <option key={v.name} value={chirp3Id(v.name)}>{v.name} ({v.gender})</option>
-                                    ))
-                                ) : provider === "google_neural" ? (
-                                    NEURAL2_VOICES.map((v) => (
-                                        <option key={v.name} value={neural2Id(v.name)}>Neural2-{v.name} ({v.gender})</option>
-                                    ))
-                                ) : (
-                                    POLLY_VOICES.map((v) => (
-                                        <option key={v.name} value={v.name}>{v.name} ({v.gender})</option>
-                                    ))
-                                )}
-                            </select>
-                        </label>
-                        <label className="flex flex-col gap-1">
-                            <span className="text-sm">Speed</span>
-                            <select
-                                value={rate}
-                                onChange={(e) => setRate(Number(e.target.value))}
-                                disabled={ssmlRate !== null}
-                                title={ssmlRate ? `Speed is set by the SSML's <prosody rate="${ssmlRate}">` : undefined}
-                                className="bg-white border border-gray-400 rounded-md p-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {speeds.map((s) => (
-                                    <option key={s} value={s}>{s === 1 ? "1× (normal)" : `${s}×`}</option>
-                                ))}
-                            </select>
-                            {ssmlRate && (
-                                <span className="text-xs text-gray-600 max-w-48">
-                                    Speed is set by the SSML's <code>{`<prosody rate="${ssmlRate}">`}</code>.
-                                </span>
-                            )}
-                        </label>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                        {/* Only Neural2 voices accept SSML (Chirp 3 HD, ElevenLabs and Polly here don't). */}
-                        {provider === "google_neural" && (
-                            <button
-                                type="button"
-                                onClick={() => setShowSsmlModal(true)}
-                                className="text-white bg-teal-600 p-2 rounded-md hover:bg-teal-700"
-                            >
-                                SSML Convert
-                            </button>
-                        )}
-                        <button
-                            onClick={() => void generate()}
-                            disabled={!text || generating || (provider === "elevenlabs" && elevenVoices.length === 0)}
-                            className={`text-white bg-blue-600 p-2 rounded-md hover:bg-blue-800 ${
-                                !text || generating || (provider === "elevenlabs" && elevenVoices.length === 0) ? "opacity-50 cursor-not-allowed" : ""
-                            }`}
-                        >
-                            {generating ? "Generating…" : reference ? "Generate again" : "Generate reference"}
-                        </button>
-                        {reference && <PlayButton key={reference.url} src={reference.url} label="reference audio" showTime />}
-                        {reference && (
-                            <button
-                                type="button"
-                                onClick={() => void downloadWav()}
-                                disabled={convertingWav}
-                                className="text-gray-800 bg-gray-300 p-2 rounded-md hover:bg-gray-400 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                                title="Save this reference as a 16 kHz mono WAV"
-                            >
-                                {convertingWav ? "Converting…" : "Download WAV"}
-                            </button>
-                        )}
-                    </div>
-                    {!text && <p className="text-sm text-gray-600">Type the sentence above first.</p>}
-                    {reference && text && !referenceReady && (
-                        <p className="text-sm text-amber-700">
-                            The sentence or SSML has changed since this reference was made. Generate it again.
-                        </p>
-                    )}
-                    {referenceReady && <p className="text-xs text-gray-600">{reference.voice}</p>}
-                    {referenceReady && (
-                        <div className="flex flex-col gap-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <input
-                                    value={sentenceKeywords}
-                                    onChange={(e) => setSentenceKeywords(e.target.value)}
-                                    placeholder="Keywords, e.g. apology, question intonation"
-                                    className="min-w-0 flex-1 bg-white border border-gray-400 rounded-md p-2 text-sm"
-                                />
-                                <button
-                                    onClick={() => void saveSentence()}
-                                    disabled={savingSentence || savedSentence?.url === reference.url}
-                                    className={`text-white bg-green-700 p-2 rounded-md hover:bg-green-900 text-sm ${
-                                        savingSentence || savedSentence?.url === reference.url ? "opacity-50 cursor-not-allowed" : ""
-                                    }`}
-                                    title="Keep this reference audio to find and reuse later"
-                                >
-                                    {savingSentence ? "Saving…" : savedSentence?.url === reference.url ? "Sentence saved" : "Save Sentence"}
-                                </button>
-                            </div>
-                            <p className="text-xs text-gray-900">
-                                Like this reference? Save it to find it later by any word of the sentence or by its keywords
-                                (separate keywords with commas). It goes into the audio library, shared with the question
-                                forms: the audio file is stored in S3 under{" "}
-                                <code><strong className="text-blue-700">audios/library</strong>/ (or <strong className="text-blue-700">dev/audios/library</strong>/</code> if in dev), and a database row (Audio) keeps everything
-                                else: the sentence, keywords, voice, speed, scoring options and the S3 location of the audio.
-                            </p>
-                            {savedSentence?.url === reference.url && (
-                                <p className="text-sm text-green-800">
-                                    Saved “{reference.sentence}”
-                                    {savedSentence.keywords.length > 0 && <> · keywords: {savedSentence.keywords.join(", ")}</>}
-                                </p>
-                            )}
-                            {sentenceError && <p className="text-sm text-red-700">{sentenceError}</p>}
-                        </div>
-                    )}
-                    </>
-                )}
-            </fieldset>
-
-            {/* Scoring options (used by Send For Shadowing), in two sections:
-                Connected Speech (the student's recording only) and Word Stress (uses the reference). */}
-            <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
-                <legend className="px-1 text-sm font-semibold">Connected Speech</legend>
-                <p className="m-0 rounded bg-sky-50 px-2 py-1 text-sm text-sky-900">
-                    Connected speech is checked in the <strong>student's recording only</strong>: the reference
-                    voice isn't used. Each targeted word must link to the next word without a pause.
+            {mode === "shadowing" ? (
+                <p className="m-0 text-base text-red-800 leading-relaxed">
+                    Students listen to a model sentence and repeat it, copying its rhythm, stress, linking and
+                    melody. Choose or generate the reference audio, set what to check, then Send For Shadowing:
+                    the students get a ▶ Play button, the sentence (with its Vietnamese pronunciation code and
+                    linking hints), and Record / Get Score / Submit. Their takes are scored against your reference.
                 </p>
-                <div className="flex flex-wrap items-end gap-4">
-                    <div className="flex flex-col gap-2">
-                        <div className="flex flex-col gap-1">
-                            <span className="text-sm">
-                                Connected word pairs{" "}
-                                {strictConnectedSpeech || targetedWords.trim() !== "" ? (
-                                    <span className="text-red-700">(required)</span>
-                                ) : (
-                                    "(optional)"
-                                )}
-                            </span>
-                            {/* One button per pair of neighbouring words: click to have it linked. */}
-                            {sentencePairs.length === 0 ? (
-                                <p className="m-0 text-xs text-gray-500">Type a sentence of two words or more to pick its pairs.</p>
-                            ) : (
-                                <div
-                                    role="group"
-                                    aria-label="Connected word pairs"
-                                    className={`flex max-w-xl flex-wrap gap-1.5 rounded-md ${targetedMissing ? "outline outline-red-600 p-1" : ""}`}
-                                >
-                                    {sentencePairs.map((p, i) => {
-                                        const on = targetedWordList.includes(p.key);
-                                        return (
-                                            <button
-                                                key={i}
-                                                type="button"
-                                                onClick={() => toggleTargetedWord(p.key)}
-                                                aria-pressed={on}
-                                                title={on ? `Linked: “${p.first}” should link to the next word. Click to remove.` : `Click to have “${p.first}” link to “${p.second}”.`}
-                                                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm ${
-                                                    on
-                                                        ? "border-sky-700 bg-sky-600 text-white hover:bg-sky-700"
-                                                        : "border-gray-400 bg-white text-gray-800 hover:bg-sky-50"
-                                                }`}
-                                            >
-                                                {p.first}
-                                                {/* Thin red arrow; a lighter red on a picked (blue) button so it still shows. */}
-                                                <DoubleArrow className={`shrink-0 ${on ? "text-red-300" : "text-red-600"}`} />
-                                                {p.second}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                        <p className="m-0 max-w-xl text-xs text-gray-500">
-                            Click each pair of words the students should link. A pair is matched by its first word, so
-                            pairs that start with the same word are picked together.
-                        </p>
-                        {/* One line per connected word pair: the pair, then its Helper Word (optional), which
-                            the students see under that link. */}
-                        {targetedWordList.map((w) => {
-                            const next = nextWordAfter(w);
-                            return (
-                                <div key={w} className="flex flex-wrap items-center gap-2">
-                                    <span
-                                        className="min-w-24 font-mono text-sm"
-                                        title={next ? undefined : `“${w}” isn't followed by another word in the sentence`}
-                                    >
-                                        {w}_{next ?? <span className="text-gray-400">?</span>}
-                                    </span>
-                                    {!sentencePairKeys.has(w) && (
-                                        <button
-                                            type="button"
-                                            onClick={() => toggleTargetedWord(w)}
-                                            title={`“${w}” has no next word in the sentence: remove it`}
-                                            className="rounded px-1.5 text-sm text-red-700 hover:bg-red-50"
-                                        >
-                                            ✕
-                                        </button>
-                                    )}
-                                    <label className="flex items-center gap-1">
-                                        <span className="text-sm">Helper Word</span>
-                                        <input
-                                            value={helperWords[w] ?? ""}
-                                            onChange={(e) => setHelperWords((all) => ({ ...all, [w]: e.target.value }))}
-                                            placeholder="e.g. vờ"
-                                            aria-label={`Helper Word for ${w}`}
-                                            title={`Optional: shown to the students under the link from “${w}” to the next word`}
-                                            className="bg-white border border-gray-400 rounded-md p-2 w-40"
-                                        />
-                                    </label>
-                                </div>
-                            );
-                        })}
-                    </div>
-                    <label
-                        className="flex items-center gap-2 self-center"
-                        title={targetedWords.trim()
-                            ? "Linking is always checked when targeted words are given"
-                            : "Check that words link to the next word (connected speech)"}
-                    >
+            ) : (
+                // Normal Speaking: when a reference audio is needed.
+                <div className="text-base text-red-800 leading-relaxed">
+                    Scenarios:
+                    <ol className="m-0 list-decimal pl-8">
+                        <li>No assessment → No Reference Audio needed.</li>
+                        <li>Assessment, Words Linking only → No Reference Audio needed.</li>
+                        <li>Assessment with Word Stress and/or Words Linking → Reference Audio needed.</li>
+                    </ol>
+                </div>
+            )}
+            {/* Normal Speaking: with or without a reference audio. Without one, the sentence is typed here. */}
+            {mode === "speaking" && (
+                <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
+                    <legend className="px-1 text-sm font-semibold">Sentence</legend>
+                    <label className="flex flex-wrap items-center gap-2">
                         <input
                             type="checkbox"
-                            checked={strictConnectedSpeech || targetedWords.trim() !== ""}
-                            disabled={targetedWords.trim() !== ""}
-                            onChange={(e) => setStrictConnectedSpeech(e.target.checked)}
+                            checked={noAssessment}
+                            onChange={(e) => setNoAssessment(e.target.checked)}
                         />
-                        Strict connected speech
-                    </label>
-                </div>
-            </fieldset>
-
-            <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
-                <legend className="px-1 text-sm font-semibold">Word Stress</legend>
-                {/* Where the right stressed syllable of each stress word comes from. */}
-                <p className="m-0 text-xs text-gray-600">
-                    Each stress word is checked against the stress pattern in the <strong>CMU dictionary</strong>.
-                    Tick <strong>Use reference voice</strong> next to a word to check it against the reference voice
-                    instead. A word with two stress patterns uses the dictionary's first one, which may not be the one
-                    the sentence needs (record → reCORD, present → PREsent): tick such a word if it's the other.
-                </p>
-                {sentenceWords.length > 0 && (
-                    <div className="flex flex-col gap-1">
-                        <span className="text-sm text-gray-700">
-                            Click the words to stress-check (click again to remove). Tick the box under a word to show its
-                            Vietnamese pronunciation code to the students: only ticked words show one (stress words and
-                            linked pairs are ticked to start with):
+                        No assessments
+                        <span className="text-sm text-gray-600">
+                            (you score the recordings yourself, by ear: the students get no Get Score button, and
+                            Submit sends their recording to you; no reference audio is needed)
                         </span>
-                        {/* One column per word: its stress-check button, and under it "show Vietnamese code". */}
-                        <div className="max-w-full overflow-x-auto">
-                            <table className="border-collapse">
-                                <tbody>
-                                    <tr>
-                                        {sentenceWords.map((word) => {
-                                            const on = isStressWord(word);
-                                            return (
-                                                <td key={word.toLowerCase()} className="border border-gray-300 bg-white p-1 text-center">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => toggleStressWord(word)}
-                                                        aria-pressed={on}
-                                                        className={`rounded-md border px-2 py-1 text-sm whitespace-nowrap ${
-                                                            on
-                                                                ? "border-blue-700 bg-blue-600 text-white hover:bg-blue-800"
-                                                                : "border-gray-400 bg-white text-gray-900 hover:bg-gray-100"
-                                                        }`}
-                                                    >
-                                                        {word}
-                                                    </button>
-                                                </td>
-                                            );
-                                        })}
-                                    </tr>
-                                    <tr>
-                                        {sentenceWords.map((word) => (
-                                            <td key={word.toLowerCase()} className="border border-gray-300 bg-white p-1 text-center">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={showsViet(word)}
-                                                    onChange={(e) =>
-                                                        setVietChoice((all) => ({ ...all, [word.toLowerCase()]: e.target.checked }))
-                                                    }
-                                                    aria-label={`Show the Vietnamese pronunciation code of “${word}”`}
-                                                    title={`Show the Vietnamese pronunciation code of “${word}” to the students`}
-                                                />
-                                            </td>
-                                        ))}
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                )}
-                <div className="flex flex-wrap items-end gap-4">
-                    {/* Word Syllables Stress Check: which syllable is stressed inside each word given here. */}
-                    <fieldset className="flex flex-col gap-1">
-                        <legend className="mb-1 text-sm">
-                            Stress words (optional){" "}
-                            <span className="text-gray-600">
-                                The multi-syllable words checked for syllable stress pattern. Leave empty to test
-                                linking only.
+                    </label>
+                    {!noAssessment && (
+                        <label className="flex flex-wrap items-center gap-2">
+                            <input
+                                type="checkbox"
+                                checked={sendReference}
+                                onChange={(e) => setSendReference(e.target.checked)}
+                            />
+                            Send a reference audio
+                            <span className="text-sm text-gray-600">
+                                (not played to the students; needed only to check Word Stress)
                             </span>
-                        </legend>
-                        {stressWordList.map((word, i) => {
-                            const analysis = refAnalyses[word.trim().toLowerCase()];
-                            // Only while it matches the current reference and the word's tick.
-                            const shown = analysis && reference && analysis.refUrl === reference.url
-                                && analysis.useRef === usesReferenceVoice(word) ? analysis : null;
-                            return (
-                            <div key={i} className="flex flex-col gap-1">
-                            <div className="flex flex-wrap items-center gap-1">
+                        </label>
+                    )}
+                    {!withReference && (
+                        <label className="flex flex-col gap-1">
+                            Sentence
+                            <input
+                                value={sentence}
+                                onChange={(e) => setSentence(e.target.value)}
+                                placeholder="e.g. I think this is a very good idea."
+                                className="bg-white border border-gray-400 rounded-md p-2"
+                            />
+                        </label>
+                    )}
+                </fieldset>
+            )}
+
+            {/* Reference Audio: a sentence saved in S3, or a new one made with a TTS provider. */}
+            {withReference && (
+                <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
+                    <legend className="px-1 text-sm font-semibold">Reference Audio</legend>
+                    <label className="flex flex-wrap items-center gap-2">
+                        <span>Use audio from</span>
+                        <select
+                            value={audioSource}
+                            onChange={(e) => changeAudioSource(e.target.value as "s3" | "tts")}
+                            className="bg-white border border-gray-400 rounded-md p-2"
+                        >
+                            <option value="s3">From Database (pointing to S3 storage)</option>
+                            <option value="tts">Generate from a TTS Provider</option>
+                        </select>
+                    </label>
+                    {audioSource === "s3" ? (
+                        <div className="flex flex-col gap-2">
+                            <form
+                                onSubmit={(e) => { e.preventDefault(); void searchSaved(); }}
+                                className="flex flex-wrap items-center gap-2"
+                            >
                                 <input
-                                    value={word}
-                                    onChange={(e) => setStressWordList(stressWordList.map((w, j) => (j === i ? e.target.value : w)))}
-                                    placeholder={i === 0 ? "e.g. apology" : "another word"}
-                                    aria-label={`Stress word ${i + 1}`}
-                                    title="A multi-syllable word whose syllable stress is checked against the reference (Word Syllables Stress Check)."
-                                    className="bg-white border border-gray-400 rounded-md p-2 w-56"
+                                    type="search"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Keyword, e.g. apology"
+                                    aria-label="Search saved sentences"
+                                    className="min-w-0 flex-1 bg-white border border-gray-400 rounded-md p-2"
                                 />
-                                <input
-                                    value={stressIpaList[i] ?? ""}
-                                    onChange={(e) => setStressIpaList(stressWordList.map((_, j) => (j === i ? e.target.value : stressIpaList[j] ?? "")))}
-                                    placeholder={i === 0 ? "IPA (auto), e.g. əˈpɒlədʒi" : "IPA (auto)"}
-                                    aria-label={`IPA of stress word ${i + 1}`}
-                                    title="Optional: leave empty to use the American IPA made from the CMU dictionary (click Analyze reference audio to see it). Type one here to replace it, with ˈ before the stressed syllable, e.g. əˈpɒlədʒi. Shown split into syllables in the results; it isn't used for scoring."
-                                    spellCheck={false}
-                                    className="bg-white border border-gray-400 rounded-md p-2 w-44"
-                                />
-                                <input
-                                    value={stressVietList[i] ?? ""}
-                                    onChange={(e) => setStressVietList(stressWordList.map((_, j) => (j === i ? e.target.value : stressVietList[j] ?? "")))}
-                                    placeholder={i === 0 ? "Vietnamese (auto), e.g. ơ-pô-lơ-di" : "Vietnamese (auto)"}
-                                    aria-label={`Vietnamese pronunciation code of stress word ${i + 1}`}
-                                    title="Optional: leave empty to use the Vietnamese pronunciation code made from the CMU dictionary (click Analyze reference audio to see it). Type one here to replace it: one part per syllable, separated by hyphens (ơ-pô-lơ-di). Shown with the IPA syllables in the results; it isn't used for scoring."
-                                    lang="vi"
-                                    spellCheck={false}
-                                    className="bg-white border border-gray-400 rounded-md p-2 w-44"
-                                />
-                                <label
-                                    className={`flex items-center gap-1 text-sm ${word.trim() ? "cursor-pointer" : "opacity-50"}`}
-                                    title="Check this word's stress against the reference voice (its most prominent syllable) instead of the CMU dictionary"
+                                <button
+                                    type="submit"
+                                    disabled={searching}
+                                    className="text-white bg-blue-600 p-2 rounded-md hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    <input
-                                        type="checkbox"
-                                        checked={usesReferenceVoice(word)}
-                                        disabled={!word.trim()}
-                                        onChange={(e) => setUsesReferenceVoice(word, e.target.checked)}
-                                    />
-                                    Use reference voice
-                                </label>
-                                {(stressWordList.length > 1 || word !== "" || (stressIpaList[i] ?? "") !== "" || (stressVietList[i] ?? "") !== "") && (
+                                    {searching ? "Searching…" : "Search Database"}
+                                </button>
+                            </form>
+                            <p className="text-xs text-gray-600">
+                                Searches the audio library: the sentences saved here (listed first) and the audio saved
+                                from question forms. Finds the ones that contain every word you type, in the sentence or
+                                its keywords. Leave it blank to list the newest. Check one to use it as the reference.
+                            </p>
+                            {searchError && <p className="text-sm text-red-700" role="alert">{searchError}</p>}
+                            {searchResults && (searchResults.length === 0 ? (
+                                <p className="text-sm text-gray-700">No audio in the library matches.</p>
+                            ) : (
+                                <ul className="flex flex-col gap-2 max-h-96 overflow-y-auto">
+                                    {searchResults.map((saved) => {
+                                        const checked = reference?.savedId === saved.id;
+                                        const details = [
+                                            savedLabel(saved),
+                                            new Date(saved.created_at).toLocaleDateString(),
+                                            saved.made_for === "question" ? "saved from a question" : "",
+                                            saved.keywords.length > 0 ? `keywords: ${saved.keywords.join(", ")}` : "",
+                                        ].filter(Boolean).join(" · ");
+                                        return (
+                                            <li
+                                                key={saved.id}
+                                                className={`rounded-md border bg-white p-2 ${checked ? "border-blue-600 ring-1 ring-blue-600" : "border-gray-300"}`}
+                                            >
+                                                <label className="flex items-start gap-2 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={checked}
+                                                        disabled={loadingSavedId !== null}
+                                                        onChange={() => void toggleSaved(saved)}
+                                                        className="mt-1"
+                                                    />
+                                                    <span className="flex flex-col">
+                                                        <span className="flex flex-wrap items-center gap-2">
+                                                            <span className="font-medium">{saved.text}</span>
+                                                            <PlayButton src={saved.url} label={saved.text} />
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    // Keep the click from toggling the row's checkbox.
+                                                                    e.preventDefault();
+                                                                    e.stopPropagation();
+                                                                    void downloadSavedWav(saved);
+                                                                }}
+                                                                disabled={downloadingSavedId !== null}
+                                                                className="text-xs text-gray-800 bg-gray-300 px-2 py-0.5 rounded-md hover:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                                title="Save this audio as a 16 kHz mono WAV"
+                                                            >
+                                                                {downloadingSavedId === saved.id ? "Converting…" : "Download"}
+                                                            </button>
+                                                        </span>
+                                                        <span className="text-xs text-gray-600">
+                                                            {details}
+                                                            {loadingSavedId === saved.id && " · Loading…"}
+                                                        </span>
+                                                    </span>
+                                                </label>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            ))}
+                            {reference?.source === "s3" && text && !referenceReady && (
+                                <p className="text-sm text-amber-700">
+                                    The reference sentence has been changed, so it no longer matches the selected audio.
+                                    Change it back, or pick another audio.
+                                </p>
+                            )}
+                        </div>
+                    ) : (
+                        <>
+                        {/* The sentence is typed only for a new TTS reference; a saved one brings its own. */}
+                        <label className="flex flex-col gap-1">
+                            Reference sentence
+                            <input
+                                value={sentence}
+                                onChange={(e) => setSentence(e.target.value)}
+                                placeholder="e.g. I think this is a very good idea."
+                                className="bg-white border border-gray-400 rounded-md p-2"
+                            />
+                        </label>
+                        {/* Sentences here; sounds, letters and word lists go to the Phonics tab. */}
+                        <p className="m-0 text-sm text-gray-600 leading-relaxed">
+                            Note: normal sentences work best, e.g. <span className="font-semibold text-red-700">"I think this is a very good idea."</span>,{" "}
+                            <span className="font-semibold text-red-700">"She lives in a big house."</span> or <span className="font-semibold text-red-700">"When it rains, we stay at home."</span>{" "}
+                            A sentence can contain commas. To practise single sounds, letters or lists of words, such as{" "}
+                            <span className="font-semibold text-red-700">"z, z, is"</span>, <span className="font-semibold text-red-700">"ease, easy"</span> or <span className="font-semibold text-red-700">"s-, s-, miss"</span>, use the{" "}
+                            <b>Phonics</b> tab instead.
+                        </p>
+                        {SSML_PROVIDERS.includes(provider) && (
+                            <div className="flex flex-col gap-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span id={ssmlLabelId}>SSML (optional, Google Neural and Amazon Polly only)</span>
                                     <button
                                         type="button"
-                                        onClick={() => keepStressFields((j) => j !== i)}
-                                        aria-label={`Remove stress word ${i + 1}`}
-                                        title="Remove"
-                                        className="h-8 w-8 rounded-md text-lg leading-none text-gray-600 hover:bg-gray-300 hover:text-gray-900"
+                                        onClick={addProsody}
+                                        disabled={!text}
+                                        className={`${ssmlButton} ${!text ? "opacity-50 cursor-not-allowed" : ""}`}
+                                        title={`Wrap the SSML (or the sentence) in <prosody rate="${prosodyRate}">`}
                                     >
-                                        ×
+                                        Add prosody
                                     </button>
+                                    <select
+                                        value={prosodyRate}
+                                        onChange={(e) => setProsodyRate(e.target.value as (typeof PROSODY_RATES)[number])}
+                                        aria-label="Prosody rate"
+                                        className="text-sm bg-white border border-gray-400 rounded-md px-1 py-0.5"
+                                    >
+                                        {PROSODY_RATES.map((r) => <option key={r} value={r}>{r}</option>)}
+                                    </select>
+                                    <button
+                                        type="button"
+                                        onClick={addPauses}
+                                        disabled={!text}
+                                        className={`${ssmlButton} ${!text ? "opacity-50 cursor-not-allowed" : ""}`}
+                                        title={`Put a ${pauseMs} ms pause between every word of the SSML (or the sentence)`}
+                                    >
+                                        Add pauses between words
+                                    </button>
+                                    <select
+                                        value={pauseMs}
+                                        onChange={(e) => setPauseMs(Number(e.target.value))}
+                                        aria-label="Pause between words"
+                                        className="text-sm bg-white border border-gray-400 rounded-md px-1 py-0.5"
+                                    >
+                                        {PAUSE_MS.map((ms) => <option key={ms} value={ms}>{ms} ms</option>)}
+                                    </select>
+                                </div>
+                                <textarea
+                                    aria-labelledby={ssmlLabelId}
+                                    value={ssml}
+                                    onChange={(e) => setSsml(e.target.value)}
+                                    rows={2}
+                                    placeholder={`e.g. I ${DEFAULT_PAUSE} accept ${DEFAULT_PAUSE} your apology.`}
+                                    className="bg-white border border-gray-400 rounded-md p-2 font-mono text-sm"
+                                />
+                                <span className="text-xs text-gray-600">
+                                    Used only to make the reference audio (blank = speak the sentence). Students see, and are
+                                    scored on, the reference sentence. Tags: <code>{DEFAULT_PAUSE}</code>,{" "}
+                                    <code>{'<prosody rate="slow">…</prosody>'}</code>, <code>{"<emphasis>…</emphasis>"}</code>.
+                                    The <code>{"<speak>"}</code> wrapper is added for you.
+                                </span>
+                                {ssmlMismatch && (
+                                    <span className="text-sm text-amber-700">
+                                        The SSML doesn't say the same words as the reference sentence. Students are scored on the
+                                        sentence, so make them match.
+                                    </span>
                                 )}
+                            </div>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                            <label className="flex flex-col gap-1">
+                                <span className="text-sm">Provider</span>
+                                <select
+                                    value={provider}
+                                    onChange={(e) => setProvider(e.target.value as Provider)}
+                                    className="bg-white border border-gray-400 rounded-md p-2"
+                                >
+                                    <option value="elevenlabs">ElevenLabs</option>
+                                    <option value="google">Google (Chirp 3 HD)</option>
+                                    <option value="google_neural">Google Neural (SSML)</option>
+                                    <option value="polly">Amazon Polly (SSML)</option>
+                                </select>
+                            </label>
+                            <label className="flex flex-col gap-1 flex-1 min-w-48">
+                                <span className="text-sm">Voice</span>
+                                <select
+                                    value={voice}
+                                    onChange={(e) => setVoices((v) => ({ ...v, [provider]: e.target.value }))}
+                                    disabled={provider === "elevenlabs" && elevenVoices.length === 0}
+                                    className="bg-white border border-gray-400 rounded-md p-2"
+                                >
+                                    {provider === "elevenlabs" ? (
+                                        elevenVoices.length === 0 ? (
+                                            <option value={voice}>{voicesError ? "Voices unavailable" : "Loading voices…"}</option>
+                                        ) : (
+                                            elevenVoices.map((v) => (
+                                                <option key={v.name} value={v.name}>{v.name} - {v.description}</option>
+                                            ))
+                                        )
+                                    ) : provider === "google" ? (
+                                        CHIRP3_VOICES.map((v) => (
+                                            <option key={v.name} value={chirp3Id(v.name)}>{v.name} ({v.gender})</option>
+                                        ))
+                                    ) : provider === "google_neural" ? (
+                                        NEURAL2_VOICES.map((v) => (
+                                            <option key={v.name} value={neural2Id(v.name)}>Neural2-{v.name} ({v.gender})</option>
+                                        ))
+                                    ) : (
+                                        POLLY_VOICES.map((v) => (
+                                            <option key={v.name} value={v.name}>{v.name} ({v.gender})</option>
+                                        ))
+                                    )}
+                                </select>
+                            </label>
+                            <label className="flex flex-col gap-1">
+                                <span className="text-sm">Speed</span>
+                                <select
+                                    value={rate}
+                                    onChange={(e) => setRate(Number(e.target.value))}
+                                    disabled={ssmlRate !== null}
+                                    title={ssmlRate ? `Speed is set by the SSML's <prosody rate="${ssmlRate}">` : undefined}
+                                    className="bg-white border border-gray-400 rounded-md p-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {speeds.map((s) => (
+                                        <option key={s} value={s}>{s === 1 ? "1× (normal)" : `${s}×`}</option>
+                                    ))}
+                                </select>
+                                {ssmlRate && (
+                                    <span className="text-xs text-gray-600 max-w-48">
+                                        Speed is set by the SSML's <code>{`<prosody rate="${ssmlRate}">`}</code>.
+                                    </span>
+                                )}
+                            </label>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                            {/* Only Neural2 voices accept SSML (Chirp 3 HD, ElevenLabs and Polly here don't). */}
+                            {provider === "google_neural" && (
                                 <button
                                     type="button"
-                                    onClick={() => void analyzeReference(word, i)}
-                                    disabled={!word.trim() || !reference || !referenceReady || shown?.loading}
-                                    title={!reference || !referenceReady
-                                        ? "Generate (or load) the reference audio for this sentence first"
-                                        : "Measure this word's stressed syllable and melody in the reference audio"}
-                                    className="rounded-md border border-gray-400 bg-white px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-50"
+                                    onClick={() => setShowSsmlModal(true)}
+                                    className="text-white bg-teal-600 p-2 rounded-md hover:bg-teal-700"
                                 >
-                                    {shown?.loading ? "Analyzing…" : "Analyze reference audio"}
+                                    SSML Convert
                                 </button>
+                            )}
+                            <button
+                                onClick={() => void generate()}
+                                disabled={!text || generating || (provider === "elevenlabs" && elevenVoices.length === 0)}
+                                className={`text-white bg-blue-600 p-2 rounded-md hover:bg-blue-800 ${
+                                    !text || generating || (provider === "elevenlabs" && elevenVoices.length === 0) ? "opacity-50 cursor-not-allowed" : ""
+                                }`}
+                            >
+                                {generating ? "Generating…" : reference ? "Generate again" : "Generate reference"}
+                            </button>
+                            {reference && <PlayButton key={reference.url} src={reference.url} label="reference audio" showTime />}
+                            {reference && (
+                                <button
+                                    type="button"
+                                    onClick={() => void downloadWav()}
+                                    disabled={convertingWav}
+                                    className="text-gray-800 bg-gray-300 p-2 rounded-md hover:bg-gray-400 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                                    title="Save this reference as a 16 kHz mono WAV"
+                                >
+                                    {convertingWav ? "Converting…" : "Download WAV"}
+                                </button>
+                            )}
+                        </div>
+                        {!text && <p className="text-sm text-gray-600">Type the sentence above first.</p>}
+                        {reference && text && !referenceReady && (
+                            <p className="text-sm text-amber-700">
+                                The sentence or SSML has changed since this reference was made. Generate it again.
+                            </p>
+                        )}
+                        {referenceReady && <p className="text-xs text-gray-600">{reference.voice}</p>}
+                        {referenceReady && (
+                            <div className="flex flex-col gap-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                        value={sentenceKeywords}
+                                        onChange={(e) => setSentenceKeywords(e.target.value)}
+                                        placeholder="Keywords, e.g. apology, question intonation"
+                                        className="min-w-0 flex-1 bg-white border border-gray-400 rounded-md p-2 text-sm"
+                                    />
+                                    <button
+                                        onClick={() => void saveSentence()}
+                                        disabled={savingSentence || savedSentence?.url === reference.url}
+                                        className={`text-white bg-green-700 p-2 rounded-md hover:bg-green-900 text-sm ${
+                                            savingSentence || savedSentence?.url === reference.url ? "opacity-50 cursor-not-allowed" : ""
+                                        }`}
+                                        title="Keep this reference audio to find and reuse later"
+                                    >
+                                        {savingSentence ? "Saving…" : savedSentence?.url === reference.url ? "Sentence saved" : "Save Sentence"}
+                                    </button>
+                                </div>
+                                <p className="text-xs text-gray-900">
+                                    Like this reference? Save it to find it later by any word of the sentence or by its keywords
+                                    (separate keywords with commas). It goes into the audio library, shared with the question
+                                    forms: the audio file is stored in S3 under{" "}
+                                    <code><strong className="text-blue-700">audios/library</strong>/ (or <strong className="text-blue-700">dev/audios/library</strong>/</code> if in dev), and a database row (Audio) keeps everything
+                                    else: the sentence, keywords, voice, speed, scoring options and the S3 location of the audio.
+                                </p>
+                                {savedSentence?.url === reference.url && (
+                                    <p className="text-sm text-green-800">
+                                        Saved “{reference.sentence}”
+                                        {savedSentence.keywords.length > 0 && <> · keywords: {savedSentence.keywords.join(", ")}</>}
+                                    </p>
+                                )}
+                                {sentenceError && <p className="text-sm text-red-700">{sentenceError}</p>}
                             </div>
-                            {shown?.result && <ReferenceAnalysisView analysis={shown.result} />}
-                            {shown?.error && <p className="text-sm text-red-700">{shown.error}</p>}
-                            </div>
-                            );
-                        })}
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setStressWordList([...stressWordList, ""]);
-                                setStressIpaList([...stressWordList.map((_, i) => stressIpaList[i] ?? ""), ""]);
-                                setStressVietList([...stressWordList.map((_, i) => stressVietList[i] ?? ""), ""]);
-                            }}
-                            className="self-start text-sm text-blue-700 hover:underline"
-                        >
-                            + Add a word
-                        </button>
-                    </fieldset>
-                    {stressWords.trim() !== "" && (
-                        <RatioSlider
-                            label="Melody match"
-                            suffix="similarity"
-                            min={0.1}
-                            max={0.9}
-                            hint="How closely the student's pitch shape through each stress word must follow the reference's to count as 'Same melody'. Higher = stricter. Shown with the results, not counted in the score."
-                            value={melodyMinSimilarity}
-                            defaultValue={DEFAULT_MELODY_MIN_SIMILARITY}
-                            onChange={setMelodyMinSimilarity}
-                        />
+                        )}
+                        </>
                     )}
-                    {stressWords.trim() !== "" && (
-                        <p className="text-sm text-gray-600 self-center">
-                            Lenient 30–40%, moderate 50%, strict 70% or more.
+                </fieldset>
+            )}
+
+            {/* Normal Speaking with No assessments: nothing is checked, so no scoring options. */}
+            {mode === "speaking" && noAssessment ? (
+                <p className="m-0 text-sm text-gray-600">
+                    No assessments: nothing is checked, so there are no Connected Speech or Word Stress options.
+                </p>
+            ) : (
+                <>
+                    {/* Scoring options (used by Send For Shadowing), in two sections:
+                        Connected Speech (the student's recording only) and Word Stress (uses the reference). */}
+                    <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
+                        <legend className="px-1 text-sm font-semibold">Connected Speech</legend>
+                        <p className="m-0 rounded bg-sky-50 px-2 py-1 text-sm text-sky-900">
+                            Connected speech is checked in the <strong>student's recording only</strong>: the reference
+                            voice isn't used. Each targeted word must link to the next word without a pause.
+                        </p>
+                        <div className="flex flex-wrap items-end gap-4">
+                            <div className="flex flex-col gap-2">
+                                <div className="flex flex-col gap-1">
+                                    <span className="text-sm">
+                                        Connected word pairs{" "}
+                                        {strictConnectedSpeech || targetedWords.trim() !== "" ? (
+                                            <span className="text-red-700">(required)</span>
+                                        ) : (
+                                            "(optional)"
+                                        )}
+                                    </span>
+                                    {/* One button per pair of neighbouring words: click to have it linked. */}
+                                    {sentencePairs.length === 0 ? (
+                                        <p className="m-0 text-xs text-gray-500">Type a sentence of two words or more to pick its pairs.</p>
+                                    ) : (
+                                        <div
+                                            role="group"
+                                            aria-label="Connected word pairs"
+                                            className={`flex max-w-xl flex-wrap gap-1.5 rounded-md ${targetedMissing ? "outline outline-red-600 p-1" : ""}`}
+                                        >
+                                            {sentencePairs.map((p, i) => {
+                                                const on = targetedWordList.includes(p.key);
+                                                return (
+                                                    <button
+                                                        key={i}
+                                                        type="button"
+                                                        onClick={() => toggleTargetedWord(p.key)}
+                                                        aria-pressed={on}
+                                                        title={on ? `Linked: “${p.first}” should link to the next word. Click to remove.` : `Click to have “${p.first}” link to “${p.second}”.`}
+                                                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm ${
+                                                            on
+                                                                ? "border-sky-700 bg-sky-600 text-white hover:bg-sky-700"
+                                                                : "border-gray-400 bg-white text-gray-800 hover:bg-sky-50"
+                                                        }`}
+                                                    >
+                                                        {p.first}
+                                                        {/* Thin red arrow; a lighter red on a picked (blue) button so it still shows. */}
+                                                        <DoubleArrow className={`shrink-0 ${on ? "text-red-300" : "text-red-600"}`} />
+                                                        {p.second}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                                <p className="m-0 max-w-xl text-xs text-gray-500">
+                                    Click each pair of words the students should link. A pair is matched by its first word, so
+                                    pairs that start with the same word are picked together.
+                                </p>
+                                {/* One line per connected word pair: the pair, then its Helper Word (optional), which
+                                    the students see under that link. */}
+                                {targetedWordList.map((w) => {
+                                    const next = nextWordAfter(w);
+                                    return (
+                                        <div key={w} className="flex flex-wrap items-center gap-2">
+                                            <span
+                                                className="min-w-24 font-mono text-sm"
+                                                title={next ? undefined : `“${w}” isn't followed by another word in the sentence`}
+                                            >
+                                                {w}_{next ?? <span className="text-gray-400">?</span>}
+                                            </span>
+                                            {!sentencePairKeys.has(w) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleTargetedWord(w)}
+                                                    title={`“${w}” has no next word in the sentence: remove it`}
+                                                    className="rounded px-1.5 text-sm text-red-700 hover:bg-red-50"
+                                                >
+                                                    ✕
+                                                </button>
+                                            )}
+                                            <label className="flex items-center gap-1">
+                                                <span className="text-sm">Helper Word</span>
+                                                <input
+                                                    value={helperWords[w] ?? ""}
+                                                    onChange={(e) => setHelperWords((all) => ({ ...all, [w]: e.target.value }))}
+                                                    placeholder="e.g. vờ"
+                                                    aria-label={`Helper Word for ${w}`}
+                                                    title={`Optional: shown to the students under the link from “${w}” to the next word`}
+                                                    className="bg-white border border-gray-400 rounded-md p-2 w-40"
+                                                />
+                                            </label>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <label
+                                className="flex items-center gap-2 self-center"
+                                title={targetedWords.trim()
+                                    ? "Linking is always checked when targeted words are given"
+                                    : "Check that words link to the next word (connected speech)"}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={strictConnectedSpeech || targetedWords.trim() !== ""}
+                                    disabled={targetedWords.trim() !== ""}
+                                    onChange={(e) => setStrictConnectedSpeech(e.target.checked)}
+                                />
+                                Strict connected speech
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    {/* Word stress is checked against a reference audio only (Django refuses it without one). */}
+                    {withReference ? (
+                        <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
+                            <legend className="px-1 text-sm font-semibold">Word Stress</legend>
+                            {/* Where the right stressed syllable of each stress word comes from. */}
+                            <p className="m-0 text-xs text-gray-600">
+                                Each stress word is checked against the stress pattern in the <strong>CMU dictionary</strong>.
+                                Tick <strong>Use reference voice</strong> next to a word to check it against the reference voice
+                                instead. A word with two stress patterns uses the dictionary's first one, which may not be the one
+                                the sentence needs (record → reCORD, present → PREsent): tick such a word if it's the other.
+                            </p>
+                            {sentenceWords.length > 0 && (
+                                <div className="flex flex-col gap-1">
+                                    <span className="text-sm text-gray-700">
+                                        Click the words to stress-check (click again to remove). Tick the box under a word to show its
+                                        Vietnamese pronunciation code to the students: only ticked words show one (stress words and
+                                        linked pairs are ticked to start with):
+                                    </span>
+                                    {/* One column per word: its stress-check button, and under it "show Vietnamese code". */}
+                                    <div className="max-w-full overflow-x-auto">
+                                        <table className="border-collapse">
+                                            <tbody>
+                                                <tr>
+                                                    {sentenceWords.map((word) => {
+                                                        const on = isStressWord(word);
+                                                        return (
+                                                            <td key={word.toLowerCase()} className="border border-gray-300 bg-white p-1 text-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => toggleStressWord(word)}
+                                                                    aria-pressed={on}
+                                                                    className={`rounded-md border px-2 py-1 text-sm whitespace-nowrap ${
+                                                                        on
+                                                                            ? "border-blue-700 bg-blue-600 text-white hover:bg-blue-800"
+                                                                            : "border-gray-400 bg-white text-gray-900 hover:bg-gray-100"
+                                                                    }`}
+                                                                >
+                                                                    {word}
+                                                                </button>
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                                <tr>
+                                                    {sentenceWords.map((word) => (
+                                                        <td key={word.toLowerCase()} className="border border-gray-300 bg-white p-1 text-center">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={showsViet(word)}
+                                                                onChange={(e) =>
+                                                                    setVietChoice((all) => ({ ...all, [word.toLowerCase()]: e.target.checked }))
+                                                                }
+                                                                aria-label={`Show the Vietnamese pronunciation code of “${word}”`}
+                                                                title={`Show the Vietnamese pronunciation code of “${word}” to the students`}
+                                                            />
+                                                        </td>
+                                                    ))}
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            )}
+                            <div className="flex flex-wrap items-end gap-4">
+                                {/* Word Syllables Stress Check: which syllable is stressed inside each word given here. */}
+                                <fieldset className="flex flex-col gap-1">
+                                    <legend className="mb-1 text-sm">
+                                        Stress words (optional){" "}
+                                        <span className="text-gray-600">
+                                            The multi-syllable words checked for syllable stress pattern. Leave empty to test
+                                            linking only.
+                                        </span>
+                                    </legend>
+                                    {stressWordList.map((word, i) => {
+                                        const analysis = refAnalyses[word.trim().toLowerCase()];
+                                        // Only while it matches the current reference and the word's tick.
+                                        const shown = analysis && reference && analysis.refUrl === reference.url
+                                            && analysis.useRef === usesReferenceVoice(word) ? analysis : null;
+                                        return (
+                                        <div key={i} className="flex flex-col gap-1">
+                                        <div className="flex flex-wrap items-center gap-1">
+                                            <input
+                                                value={word}
+                                                onChange={(e) => setStressWordList(stressWordList.map((w, j) => (j === i ? e.target.value : w)))}
+                                                placeholder={i === 0 ? "e.g. apology" : "another word"}
+                                                aria-label={`Stress word ${i + 1}`}
+                                                title="A multi-syllable word whose syllable stress is checked against the reference (Word Syllables Stress Check)."
+                                                className="bg-white border border-gray-400 rounded-md p-2 w-56"
+                                            />
+                                            <input
+                                                value={stressIpaList[i] ?? ""}
+                                                onChange={(e) => setStressIpaList(stressWordList.map((_, j) => (j === i ? e.target.value : stressIpaList[j] ?? "")))}
+                                                placeholder={i === 0 ? "IPA (auto), e.g. əˈpɒlədʒi" : "IPA (auto)"}
+                                                aria-label={`IPA of stress word ${i + 1}`}
+                                                title="Optional: leave empty to use the American IPA made from the CMU dictionary (click Analyze reference audio to see it). Type one here to replace it, with ˈ before the stressed syllable, e.g. əˈpɒlədʒi. Shown split into syllables in the results; it isn't used for scoring."
+                                                spellCheck={false}
+                                                className="bg-white border border-gray-400 rounded-md p-2 w-44"
+                                            />
+                                            <input
+                                                value={stressVietList[i] ?? ""}
+                                                onChange={(e) => setStressVietList(stressWordList.map((_, j) => (j === i ? e.target.value : stressVietList[j] ?? "")))}
+                                                placeholder={i === 0 ? "Vietnamese (auto), e.g. ơ-pô-lơ-di" : "Vietnamese (auto)"}
+                                                aria-label={`Vietnamese pronunciation code of stress word ${i + 1}`}
+                                                title="Optional: leave empty to use the Vietnamese pronunciation code made from the CMU dictionary (click Analyze reference audio to see it). Type one here to replace it: one part per syllable, separated by hyphens (ơ-pô-lơ-di). Shown with the IPA syllables in the results; it isn't used for scoring."
+                                                lang="vi"
+                                                spellCheck={false}
+                                                className="bg-white border border-gray-400 rounded-md p-2 w-44"
+                                            />
+                                            <label
+                                                className={`flex items-center gap-1 text-sm ${word.trim() ? "cursor-pointer" : "opacity-50"}`}
+                                                title="Check this word's stress against the reference voice (its most prominent syllable) instead of the CMU dictionary"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={usesReferenceVoice(word)}
+                                                    disabled={!word.trim()}
+                                                    onChange={(e) => setUsesReferenceVoice(word, e.target.checked)}
+                                                />
+                                                Use reference voice
+                                            </label>
+                                            {(stressWordList.length > 1 || word !== "" || (stressIpaList[i] ?? "") !== "" || (stressVietList[i] ?? "") !== "") && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => keepStressFields((j) => j !== i)}
+                                                    aria-label={`Remove stress word ${i + 1}`}
+                                                    title="Remove"
+                                                    className="h-8 w-8 rounded-md text-lg leading-none text-gray-600 hover:bg-gray-300 hover:text-gray-900"
+                                                >
+                                                    ×
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => void analyzeReference(word, i)}
+                                                disabled={!word.trim() || !reference || !referenceReady || shown?.loading}
+                                                title={!reference || !referenceReady
+                                                    ? "Generate (or load) the reference audio for this sentence first"
+                                                    : "Measure this word's stressed syllable and melody in the reference audio"}
+                                                className="rounded-md border border-gray-400 bg-white px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-50"
+                                            >
+                                                {shown?.loading ? "Analyzing…" : "Analyze reference audio"}
+                                            </button>
+                                        </div>
+                                        {shown?.result && <ReferenceAnalysisView analysis={shown.result} />}
+                                        {shown?.error && <p className="text-sm text-red-700">{shown.error}</p>}
+                                        </div>
+                                        );
+                                    })}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setStressWordList([...stressWordList, ""]);
+                                            setStressIpaList([...stressWordList.map((_, i) => stressIpaList[i] ?? ""), ""]);
+                                            setStressVietList([...stressWordList.map((_, i) => stressVietList[i] ?? ""), ""]);
+                                        }}
+                                        className="self-start text-sm text-blue-700 hover:underline"
+                                    >
+                                        + Add a word
+                                    </button>
+                                </fieldset>
+                                {stressWords.trim() !== "" && (
+                                    <RatioSlider
+                                        label="Melody match"
+                                        suffix="similarity"
+                                        min={0.1}
+                                        max={0.9}
+                                        hint="How closely the student's pitch shape through each stress word must follow the reference's to count as 'Same melody'. Higher = stricter. Shown with the results, not counted in the score."
+                                        value={melodyMinSimilarity}
+                                        defaultValue={DEFAULT_MELODY_MIN_SIMILARITY}
+                                        onChange={setMelodyMinSimilarity}
+                                    />
+                                )}
+                                {stressWords.trim() !== "" && (
+                                    <p className="text-sm text-gray-600 self-center">
+                                        Lenient 30–40%, moderate 50%, strict 70% or more.
+                                    </p>
+                                )}
+                                {/* Paused: replaced by the Word Syllables Stress Check (code kept). */}
+                                {LEGACY_STRESS_ENABLED && (
+                                    <RatioSlider
+                                        label="Falling tone"
+                                        hint="How far an unstressed syllable must drop compared with the reference (e.g. “-ther” in “mother”). Lower = more lenient."
+                                        value={fallMatchRatio}
+                                        defaultValue={DEFAULT_FALL_MATCH_RATIO}
+                                        onChange={setFallMatchRatio}
+                                    />
+                                )}
+                                {/* Paused: sentence-level intonation that spans words (code kept). */}
+                                {RISING_TONE_ENABLED && (
+                                    <RatioSlider
+                                        label="Rising tone"
+                                        hint="How far the voice must rise at the end of a Yes/No question compared with the reference. Lower = more lenient."
+                                        value={riseMatchRatio}
+                                        defaultValue={DEFAULT_RISE_MATCH_RATIO}
+                                        onChange={setRiseMatchRatio}
+                                    />
+                                )}
+                            </div>
+                        </fieldset>
+                    ) : (
+                        <p className="m-0 text-sm text-gray-600">
+                            Word Stress isn't checked without a reference audio: tick <strong>Send a reference audio</strong> above to check it.
                         </p>
                     )}
-                    {/* Paused: replaced by the Word Syllables Stress Check (code kept). */}
-                    {LEGACY_STRESS_ENABLED && (
-                        <RatioSlider
-                            label="Falling tone"
-                            hint="How far an unstressed syllable must drop compared with the reference (e.g. “-ther” in “mother”). Lower = more lenient."
-                            value={fallMatchRatio}
-                            defaultValue={DEFAULT_FALL_MATCH_RATIO}
-                            onChange={setFallMatchRatio}
-                        />
-                    )}
-                    {/* Paused: sentence-level intonation that spans words (code kept). */}
-                    {RISING_TONE_ENABLED && (
-                        <RatioSlider
-                            label="Rising tone"
-                            hint="How far the voice must rise at the end of a Yes/No question compared with the reference. Lower = more lenient."
-                            value={riseMatchRatio}
-                            defaultValue={DEFAULT_RISE_MATCH_RATIO}
-                            onChange={setRiseMatchRatio}
-                        />
-                    )}
-                </div>
-            </fieldset>
 
-            {/* Help for both sections above. */}
-            <div className="flex flex-col gap-2">
-                <button
-                    type="button"
-                    onClick={() => setShowHelp((v) => !v)}
-                    aria-expanded={showHelp}
-                    aria-controls={helpId}
-                    className="self-start px-3 py-1.5 rounded-md border border-blue-600 text-blue-700 hover:bg-blue-50 text-sm"
-                >
-                    {showHelp ? "Hide help" : "Help: Connected Speech and Word Stress"}
-                </button>
-                {showHelp && <ScoringHelp id={helpId} onClose={() => setShowHelp(false)} />}
-            </div>
+                    {/* Help for both sections above. */}
+                    <div className="flex flex-col gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowHelp((v) => !v)}
+                            aria-expanded={showHelp}
+                            aria-controls={helpId}
+                            className="self-start px-3 py-1.5 rounded-md border border-blue-600 text-blue-700 hover:bg-blue-50 text-sm"
+                        >
+                            {showHelp ? "Hide help" : "Help: Connected Speech and Word Stress"}
+                        </button>
+                        {showHelp && <ScoringHelp id={helpId} onClose={() => setShowHelp(false)} />}
+                    </div>
+                </>
+            )}
 
             {/* Send the reference, with the scoring options above, to the students. */}
             <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
@@ -1313,28 +1386,36 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                     >
                         {sending ? "Sending…" : mode === "speaking" ? "Send For Speaking" : "Send For Shadowing"}
                     </button>
-                    <label
-                        className="flex items-center gap-2 text-sm"
-                        title="You score the students yourself: they get no Get Score button, and Submit sends their recording to you."
-                    >
-                        <input
-                            type="checkbox"
-                            checked={noAssessment}
-                            onChange={(e) => setNoAssessment(e.target.checked)}
-                        />
-                        No assessments
-                    </label>
-                    {noAssessment && !referenceReady && text !== "" && (
+                    {/* Normal Speaking has it at the top, in the Sentence section. */}
+                    {mode === "shadowing" && (
+                        <label
+                            className="flex items-center gap-2 text-sm"
+                            title="You score the students yourself: they get no Get Score button, and Submit sends their recording to you."
+                        >
+                            <input
+                                type="checkbox"
+                                checked={noAssessment}
+                                onChange={(e) => setNoAssessment(e.target.checked)}
+                            />
+                            No assessments
+                        </label>
+                    )}
+                    {withReference && noAssessment && !referenceReady && text !== "" && (
                         <span className="text-sm text-gray-600">
                             No reference voice: the students get the sentence only.
                         </span>
                     )}
-                    {!noAssessment && !referenceReady && !connectedSpeechOnly && (
+                    {!withReference && !noAssessment && !connectedSpeechOnly && (
+                        <span className="text-sm text-red-700">
+                            Without a reference audio, only Connected Speech is checked: pick connected word pairs, or tick No assessments.
+                        </span>
+                    )}
+                    {withReference && !noAssessment && !referenceReady && !connectedSpeechOnly && (
                         <span className="text-sm text-gray-600">
                             Choose or generate the reference first (not needed when only Connected Speech is checked).
                         </span>
                     )}
-                    {!noAssessment && !referenceReady && connectedSpeechOnly && text !== "" && (
+                    {withReference && !noAssessment && !referenceReady && connectedSpeechOnly && text !== "" && (
                         <span className="text-sm text-gray-600">
                             No reference voice: the students get the sentence only (Connected Speech doesn't use it).
                         </span>
@@ -1344,7 +1425,7 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                             Evaluate Connected Speech is on: pick at least one connected word pair, or untick it.
                         </span>
                     )}
-                    {!noAssessment && nothingChecked && (
+                    {withReference && !noAssessment && nothingChecked && (
                         <span className="text-sm text-red-700">
                             Nothing to check yet: pick connected word pairs (Connected Speech) or stress words (Word Stress).
                         </span>
@@ -1376,7 +1457,7 @@ function ModeDifferences({ mode }: { mode: SpeakingMode }) {
         ["Vietnamese pronunciation code under the words", "Shown", "Hidden"],
         ["Linking arches and helper words (Connected Speech)", "Shown", "Hidden"],
         ["Stress marks on the sentence", "Shown", "Shown"],
-        ["Scoring", "Against your reference audio and the options above", "The same: the reference is still sent and used for scoring, only not played"],
+        ["Scoring", "Against your reference audio and the options above", "A reference audio is optional (needed only for Word Stress); when sent, it's used for scoring, never played"],
         ["No assessments", "The same in both: no Get Score, Submit hands the recording to you", "The same in both: no Get Score, Submit hands the recording to you"],
         ["Best for", "Copying a model: rhythm, linking, melody", "Saying it unaided: does the student know it without hearing it first?"],
     ];

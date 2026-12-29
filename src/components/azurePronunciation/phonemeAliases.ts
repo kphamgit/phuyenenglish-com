@@ -1,55 +1,95 @@
-// Custom display labels for Azure Speech IPA phonemes.
-// Keys are the IPA strings returned by Azure (en-US); values are what you want shown
-// on the waveform overlay, phoneme table, and N-best "heard" hints.
-// Comment out or delete any entry to keep Azure's original IPA symbol.
+import api from "../../api";
 
-export const PHONEME_ALIASES: Record<string, string> = {
-  // --- Vowels & Diphthongs ---
-  "i": "ee",     // eat, sheep (Azure en-US usually returns "i" without "ː")
-  "iː": "ee",    // it, ship
-  "eɪ": "ay",    // say, nation
-  "ɛ": "eh",     // bed, get
-  "æ": "ae",     // cat, bat
-  "ɑ": "ah",     // father, hot
-  "ɑː": "ah",
-  "ɔ": "aw",     // caught, saw
-  "ɔː": "aw",
-  "oʊ": "oh",    // boat, go
-  "ʊ": "uu",     // book, put
-  "u": "oo",     // food, too
-  "uː": "oo",
-  "ʌ": "uh",     // cup, but
-  "ə": "uh",     // about, sofa (schwa)
-  "ɝ": "er",     // bird, fur (stressed)
-  "ɜː": "er",
-  "ɚ": "er",     // teacher, butter (unstressed)
-  "aɪ": "ai",    // my, time
-  "aʊ": "ow",    // now, out
-  "ɔɪ": "oy",    // boy, coin
+// What students see in place of an IPA sound ("ʃ" -> "sh"): the list kept in Django (teacher app →
+// Phoneme Aliases), where each label is also what teachers type for the sound in IPA Training.
+// loadPhonemeAliases() fetches it when the app starts; until then, or if that fails, every sound
+// shows its IPA symbol.
+let activeAliases: Record<string, string> = {};
+// Every form that reads as a sound (labels, extra shorthands, the IPA symbols), longest first, a
+// capital form before a lowercase one of the same length: what joinSounds() checks against.
+let typedForms: string[] = [];
 
-  // --- Consonants (p, b, t, d, k, g, s, z, m, n, l, etc. stay as-is) ---
-  "ʃ": "sh",     // she, nation
-  "ʒ": "zh",     // vision, measure
-  "tʃ": "ch",    // chin, watch
-  "ʧ": "ch",
-  "dʒ": "j",     // joy, edge
-  "ʤ": "j",
-  "θ": "th",     // think, bath (voiceless)
-  "ð": "dh",     // this, weather (voiced)
-  "ŋ": "ng",     // sing, long
-  "ɹ": "r",      // red
-  "j": "y",      // yes
+type AliasesPayload = {
+  display: Record<string, string>;
+  aliases?: Record<string, string>;
+  sounds?: { ipa: string }[];
 };
 
-/** Map an Azure IPA phoneme to its custom display label (falls back to raw IPA). */
+/** Fetch the list from Django (no login needed) and use it from now on; if that fails, sounds
+ * keep showing their IPA symbols. Called once when the student app starts. */
+export async function loadPhonemeAliases(): Promise<void> {
+  try {
+    const res = await api.get<AliasesPayload>("/api/phoneme_aliases/");
+    if (!res.data || typeof res.data.display !== "object") return;
+    activeAliases = res.data.display;
+    const forms = new Set([...Object.keys(res.data.aliases ?? {}), ...(res.data.sounds ?? []).map((s) => s.ipa)]);
+    typedForms = [...forms]
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length || Number(a === a.toLowerCase()) - Number(b === b.toLowerCase()));
+  } catch (err) {
+    console.error("Loading the phoneme aliases failed; showing IPA symbols.", err);
+  }
+}
+
+// Azure's spellings of the same sounds as the list's: ligatures, and "i" / "u" without "ː".
+const SAME_SOUND: Record<string, string> = { "ʧ": "tʃ", "ʤ": "dʒ", "ɝ": "ɜː", "ɜ": "ɜː" };
+
+/** An IPA sound (Azure's, or CMU's) as students see it: its label, else the IPA itself. */
 export function formatPhoneme(phoneme: string, alphabet: "IPA" | "SAPI" = "IPA"): string {
   const trimmed = phoneme.trim();
   if (!trimmed || alphabet !== "IPA") return trimmed;
-  if (trimmed in PHONEME_ALIASES) return PHONEME_ALIASES[trimmed];
-  // Fallback if Azure returns e.g. "iː" when only "i" is in the table (or vice versa).
-  const withoutLength = trimmed.replace(/ː/g, "");
-  if (withoutLength in PHONEME_ALIASES) return PHONEME_ALIASES[withoutLength];
+  const same = SAME_SOUND[trimmed] ?? trimmed;
+  // Azure may return "i" where the list has "iː" (or the other way round).
+  for (const key of [same, same.replace(/ː/g, ""), `${same}ː`]) {
+    if (activeAliases[key]) return activeAliases[key];
+  }
   return trimmed;
+}
+
+// How a text reads, form by form, the way IPA Training reads it: the longest form wins; a lowercase
+// form matches any case, a capital one only as written ("TH" is ð, "th" θ); anything else is one
+// character on its own.
+function readForms(text: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const form = typedForms.find((f) => {
+      const piece = text.slice(i, i + f.length);
+      return f === f.toLowerCase() ? piece.toLowerCase() === f : piece === f;
+    });
+    const len = form ? form.length : 1;
+    out.push(text.slice(i, i + len));
+    i += len;
+  }
+  return out;
+}
+
+/** A word's IPA sounds as students see them, written together ("ˈprahblờm"), each through its label,
+ * stress marks kept. A hyphen goes only where two neighbours would otherwise read as different
+ * sounds ("ˈhaht-hows": "th" alone would be θ). */
+export function joinSounds(phonemes: string[]): string {
+  let text = "";
+  let segment = ""; // the part since the last hyphen or stress mark
+  for (const p of phonemes) {
+    const mark = /^[ˈˌ]/.test(p) ? p[0] : "";
+    const label = formatPhoneme(p.slice(mark.length));
+    if (mark || !segment) {
+      text += mark + label;
+      segment = label;
+      continue;
+    }
+    const apart = [...readForms(segment), ...readForms(label)];
+    const together = readForms(segment + label);
+    const same = apart.length === together.length && apart.every((f, k) => f === together[k]);
+    if (same) {
+      text += label;
+      segment += label;
+    } else {
+      text += `-${label}`;
+      segment = label;
+    }
+  }
+  return text;
 }
 
 /** What Azure heard for a word (Django's heard_word / heard_phonemes): the heard word ("ship" for a

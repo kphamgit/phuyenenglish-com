@@ -222,6 +222,8 @@ export default function StudentShadowing({ prompt, hidden = false }: { prompt: S
                     {speaking
                         ? "Speaking: say the sentence"
                         : prompt.audio_url ? "Shadowing: listen, then repeat" : "Shadowing: say the sentence"}
+                    {/* The teacher scores this one by ear ("No assessments"): no Get Score. */}
+                    {noAssessment && <> · <span className="text-red-600">No scoring</span></>}
                 </p>
                 {/* No reference voice for a connected-speech-only exercise. */}
                 {!speaking && prompt.audio_url && <ReferencePlayButton src={prompt.audio_url} />}

@@ -1,6 +1,6 @@
 import AzureWaveform from "../azurePronunciation/AzureWaveform";
 import type { AzureWordResult } from "../azurePronunciation/azurePronClient";
-import { targetSoundsText, type SlowSpeakingBreak, type SlowSpeakingResult, type SlowSpeakingWord } from "./slowSpeakingClient";
+import { type SlowSpeakingBreak, type SlowSpeakingResult, type SlowSpeakingWord } from "./slowSpeakingClient";
 
 // A Slow Speaking verdict: passed or not, then the sentence as it was judged, word by word, with
 // each break between two words: each word that ends with a target sound shows what was heard for it
@@ -13,13 +13,6 @@ export default function SlowSpeakingResultView({ result, audioUrl }: { result: S
     <div className="flex w-full flex-col items-center gap-3">
       <p className={`m-0 text-3xl font-bold ${result.passed ? "text-green-700" : "text-red-700"}`}>
         {result.passed ? "✓ Passed" : "Try again"}
-      </p>
-      <p className="m-0 text-sm text-gray-700">
-        {result.words_passed ? "✓" : "✗"} the ending {targetSoundsText(result.target_sound).replace(" and ", " or ")}
-        {" · "}
-        {result.breaks_passed === null
-          ? "the breaks couldn't be checked"
-          : `${result.breaks_passed ? "✓" : "✗"} ${result.target_breaks ? "a clear pause at every |" : "a clear pause after every word"}`}
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-2" aria-label="Your words and the pauses between them">

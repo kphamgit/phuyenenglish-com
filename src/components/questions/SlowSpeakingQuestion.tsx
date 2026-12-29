@@ -4,7 +4,8 @@ import type { ChildRef } from '../TakeQuiz';
 import type { PhonicsQuestionTake, QuestionProps } from '../shared/types';
 import { useRecorder } from '../shadowing/useRecorder';
 import SlowSpeakingResultView from '../slowSpeaking/SlowSpeakingResult';
-import { isTargetBreak, loadWordClips, playWords, targetSoundsText, type SlowSpeakingResult } from '../slowSpeaking/slowSpeakingClient';
+import SlowSpeakingSentence, { SlowSpeakingInstruction } from '../slowSpeaking/SlowSpeakingSentence';
+import { isTargetBreak, loadWordClips, playWords, type SlowSpeakingResult } from '../slowSpeaking/slowSpeakingClient';
 import RecordButton from './RecordButton';
 
 // A Slow Speaking question (format 17): the student says the sentence (the content) slowly, word by
@@ -94,31 +95,12 @@ export default function SlowSpeakingQuestion({ question, ref }: { question: Ques
 
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <p className="text-xs uppercase tracking-wide text-orange-700 font-semibold">Say it slowly, word by word</p>
-      <p className="m-0 text-3xl font-bold tracking-wide text-gray-900">
-        {targetBreaks
-          ? words.map((w, i) => (
-              <span key={i}>
-                {w}
-                {i < words.length - 1 && (isTargetBreak(targetBreaks, i)
-                  ? <span className="px-2 text-orange-600" aria-label="pause">|</span>
-                  : ' ')}
-              </span>
-            ))
-          : words.join('  ·  ')}
-      </p>
-      <p className="m-0 text-base text-gray-800">
-        {targetBreaks
-          ? 'Say every word clearly, with a short pause at every |: don’t link those words.'
-          : 'Say every word clearly, with a short pause after each one: don’t link the words.'}
-        {targetSound && (
-          <>
-            {' '}Make the ending{' '}
-            <span className="font-mono text-xl font-bold text-orange-800">{targetSoundsText(targetSound).replace(' and ', ' or ')}</span> clear.
-          </>
-        )}
-      </p>
-      {options.listen_first === true && (
+      <p className="text-xs uppercase tracking-wide text-orange-700 font-semibold">Slow Speaking</p>
+      {/* The words with their IPA; a "|" at each target break (none on older questions). */}
+      <SlowSpeakingSentence words={words} breakAfter={(i) => !!targetBreaks && isTargetBreak(targetBreaks, i)} targetSound={targetSound} />
+      {/* The instruction and Listen are for before a try: hidden while a result shows. */}
+      {!result && <SlowSpeakingInstruction targetSound={targetSound} />}
+      {!result && options.listen_first === true && (
         <button
           type="button"
           onClick={() => void play()}
@@ -171,7 +153,8 @@ export default function SlowSpeakingQuestion({ question, ref }: { question: Ques
       {error && <p className="text-red-600" role="alert">⚠️ {error}</p>}
 
       {result && t && (
-        <>
+        // The result: a section of its own, on a light background, under the working part.
+        <section aria-label="Your result" className="w-full mt-2 rounded-lg border border-sky-200 bg-sky-50 p-4 flex flex-col items-center gap-3">
           <SlowSpeakingResultView result={result} audioUrl={take?.url} />
           <p className={`font-semibold ${t.passed ? 'text-green-700' : 'text-amber-700'}`} role="status">
             {t.points} / {t.max_points} points.{' '}
@@ -179,7 +162,7 @@ export default function SlowSpeakingQuestion({ question, ref }: { question: Ques
               {t.passed ? 'Click Submit.' : 'Record again to try for more, or click Submit.'}
             </span>
           </p>
-        </>
+        </section>
       )}
     </div>
   );
