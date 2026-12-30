@@ -247,11 +247,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     // analyzer makes from the CMU dictionary, which splits it into syllables (each word's
     // "syllabified") and doesn't use it for scoring.
     const [stressIpaList, setStressIpaList] = useState<string[]>([""]);
-    // Each stress word's Vietnamese pronunciation code (optional, display only), in the field after
-    // its IPA, syllables separated by hyphens ("ơ-pô-lơ-di"): same order as stressWordList. Sent as
-    // stress_words_viet; it replaces the code the analyzer makes from the CMU dictionary, and the
-    // analyzer matches its parts to the IPA syllables.
-    const [stressVietList, setStressVietList] = useState<string[]>([""]);
     // {word: value} as JSON text for the words at `indexes` with a value in `values`, or "".
     const wordMapFor = (values: string[], indexes: number[]) => {
         const pairs = indexes
@@ -321,7 +316,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
         const indexes = stressWordList.map((_, i) => i).filter(keep);
         setStressWordList(indexes.length > 0 ? indexes.map((i) => stressWordList[i]!) : [""]);
         setStressIpaList(indexes.length > 0 ? indexes.map((i) => stressIpaList[i] ?? "") : [""]);
-        setStressVietList(indexes.length > 0 ? indexes.map((i) => stressVietList[i] ?? "") : [""]);
     };
     // A word button puts the word in the first empty field (or a new one), or takes its field out
     // if it's already there.
@@ -348,7 +342,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
         } else {
             setStressWordList([...stressWordList, word]);
             setStressIpaList([...stressWordList.map((_, i) => stressIpaList[i] ?? ""), ""]);
-            setStressVietList([...stressWordList.map((_, i) => stressVietList[i] ?? ""), ""]);
         }
     };
     const referenceReady = withReference && reference !== null && reference.sentence === text
@@ -482,7 +475,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
             form.append("stress_words", word.trim());
             if (useRef) form.append("reference_stress_words", word.trim());
             form.append("stress_words_ipa", wordMapFor(stressIpaList, [index]));
-            form.append("stress_words_viet", wordMapFor(stressVietList, [index]));
             const res = await api.post("/api/shadowing/analyze_reference/", form);
             const data = res.data as ReferenceAnalysis;
             const result = data.words.find((w) => sameWord(w.word, word)) ?? data.words[0];
@@ -516,7 +508,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
         form.append("viet_words", vietWordsField());
         const all = stressWordList.map((_, i) => i);
         form.append("stress_words_ipa", words ? wordMapFor(stressIpaList, all) : "");
-        form.append("stress_words_viet", words ? wordMapFor(stressVietList, all) : "");
     };
 
     // Keeps this reference sentence and its audio, searchable by its words and the keywords
@@ -1249,16 +1240,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                                                 spellCheck={false}
                                                 className="bg-white border border-gray-400 rounded-md p-2 w-44"
                                             />
-                                            <input
-                                                value={stressVietList[i] ?? ""}
-                                                onChange={(e) => setStressVietList(stressWordList.map((_, j) => (j === i ? e.target.value : stressVietList[j] ?? "")))}
-                                                placeholder={i === 0 ? "Vietnamese (auto), e.g. ơ-pô-lơ-di" : "Vietnamese (auto)"}
-                                                aria-label={`Vietnamese pronunciation code of stress word ${i + 1}`}
-                                                title="Optional: leave empty to use the Vietnamese pronunciation code made from the CMU dictionary (click Analyze reference audio to see it). Type one here to replace it: one part per syllable, separated by hyphens (ơ-pô-lơ-di). Shown with the IPA syllables in the results; it isn't used for scoring."
-                                                lang="vi"
-                                                spellCheck={false}
-                                                className="bg-white border border-gray-400 rounded-md p-2 w-44"
-                                            />
                                             <label
                                                 className={`flex items-center gap-1 text-sm ${word.trim() ? "cursor-pointer" : "opacity-50"}`}
                                                 title="Check this word's stress against the reference voice (its most prominent syllable) instead of the CMU dictionary"
@@ -1271,7 +1252,7 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                                                 />
                                                 Use reference voice
                                             </label>
-                                            {(stressWordList.length > 1 || word !== "" || (stressIpaList[i] ?? "") !== "" || (stressVietList[i] ?? "") !== "") && (
+                                            {(stressWordList.length > 1 || word !== "" || (stressIpaList[i] ?? "") !== "") && (
                                                 <button
                                                     type="button"
                                                     onClick={() => keepStressFields((j) => j !== i)}
@@ -1304,7 +1285,6 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                                         onClick={() => {
                                             setStressWordList([...stressWordList, ""]);
                                             setStressIpaList([...stressWordList.map((_, i) => stressIpaList[i] ?? ""), ""]);
-                                            setStressVietList([...stressWordList.map((_, i) => stressVietList[i] ?? ""), ""]);
                                         }}
                                         className="self-start text-sm text-blue-700 hover:underline"
                                     >
