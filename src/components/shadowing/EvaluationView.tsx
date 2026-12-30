@@ -302,7 +302,9 @@ export function IpaSyllables({ syllabified: s, compact = false }: { syllabified:
         <div className="text-gray-900" lang="vi">
           {!compact && (
             <span className="text-gray-600">
-              Vietnamese ({s.viet_source === 'client' ? 'yours' : 'made from the CMU dictionary'}):{' '}
+              Vietnamese ({s.viet_source === 'teacher' || s.viet_source === 'client'
+                ? 'yours'
+                : s.viet_source === 'dictionary' ? 'from the dictionary' : 'made from the CMU dictionary'}):{' '}
             </span>
           )}
           {s.viet_matches_ipa ? (

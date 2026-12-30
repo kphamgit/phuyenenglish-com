@@ -117,12 +117,14 @@ export interface Syllabified {
   syllables: { text: string; stress: 'primary' | 'secondary' | null; viet?: string }[];
   cmu_syllable_count: number | null;
   matches_cmu: boolean | null;
-  // The Vietnamese pronunciation code (e.g. "ơ-pô-lơ-di"): the one the teacher typed (viet_source
-  // "client"), else made from the CMU dictionary ("cmu"); its parts one per IPA syllable when
-  // viet_matches_ipa, else split at every hyphen (null: no code or no syllables). Missing on
-  // results from before the field existed.
+  // The Vietnamese pronunciation code (e.g. "ơ-pô-lơ-di"), which Django sends VoiceAnalyzer:
+  // viet_source "teacher" (typed in the Shadowing panel), "dictionary" (its saved code) or
+  // "generated" (made from the CMU dictionary), as the students see it under the sentence. Older
+  // results: "client" (the teacher's) or "cmu" (made by VoiceAnalyzer). Its parts one per IPA
+  // syllable when viet_matches_ipa, else split at every hyphen (null: no code or no syllables).
+  // Missing on results from before the field existed.
   viet?: string | null;
-  viet_source?: 'client' | 'cmu' | null;
+  viet_source?: 'teacher' | 'dictionary' | 'generated' | 'client' | 'cmu' | null;
   viet_syllables?: string[];
   viet_matches_ipa?: boolean | null;
 }
