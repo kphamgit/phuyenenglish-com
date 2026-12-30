@@ -12,6 +12,7 @@ import {
 } from "./shadowing/evaluation";
 import { ReferenceAnalysisView, type ReferenceAnalysis, type ReferenceWordAnalysis } from "./shadowing/ReferenceAnalysisView";
 import ShadowingResults from "./shadowing/ShadowingResults";
+import VietCodePicker, { type VietPick } from "./shadowing/VietCodePicker";
 import { PlayButton } from "./shadowing/PlayButton";
 import { toWav16kMono, wavFileName } from "./shared/wav";
 
@@ -331,6 +332,18 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
         vietChoice[word.toLowerCase()] ?? (isStressWord(word) || linkedWords.has(word.toLowerCase()));
     // The ticked words of the sentence, as sent ("family, record").
     const vietWordsField = () => sentenceWords.filter(showsViet).join(", ");
+    // The codes picked in "Vietnamese Codes" instead of the words' usual ones, with the sentence they
+    // were picked for: they're dropped once another sentence is typed.
+    const [vietPicks, setVietPicks] = useState<{ sentence: string; picks: VietPick[] }>({ sentence: "", picks: [] });
+    const currentVietPicks = vietPicks.sentence === text ? vietPicks.picks : [];
+    // The ticked words split as Django splits the sentence (letters and apostrophes).
+    const shownVietWords = new Set(vietWordsField().toLowerCase().match(/[a-z']+/g) ?? []);
+    // Picking a word's code also ticks the word, so the students see it.
+    const pickVietCode = (picks: VietPick[], word: string) => {
+        setVietPicks({ sentence: text, picks });
+        const whole = sentenceWords.find((w) => w.toLowerCase().match(/[a-z']+/g)?.some((part) => part === word.toLowerCase()));
+        if (whole) setVietChoice((all) => ({ ...all, [whole.toLowerCase()]: true }));
+    };
     const toggleStressWord = (word: string) => {
         if (isStressWord(word)) {
             keepStressFields((i) => !sameWord(stressWordList[i]!, word));
@@ -506,6 +519,8 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
         form.append("reference_stress_words", words ? referenceStressWordsField() : "");
         // The words whose Vietnamese code the students see: only these.
         form.append("viet_words", vietWordsField());
+        // The codes the teacher picked for them, by place in the sentence.
+        form.append("viet_codes", JSON.stringify(currentVietPicks));
         const all = stressWordList.map((_, i) => i);
         form.append("stress_words_ipa", words ? wordMapFor(stressIpaList, all) : "");
     };
@@ -1350,6 +1365,16 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                         {showHelp && <ScoringHelp id={helpId} onClose={() => setShowHelp(false)} />}
                     </div>
                 </>
+            )}
+
+            {/* Which Vietnamese code of each word the students get (Normal Speaking sends none). */}
+            {mode === "shadowing" && text !== "" && (
+                <VietCodePicker
+                    sentence={text}
+                    shownWords={shownVietWords}
+                    picks={currentVietPicks}
+                    onPick={pickVietCode}
+                />
             )}
 
             {/* Send the reference, with the scoring options above, to the students. */}

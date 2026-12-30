@@ -12,3 +12,10 @@
 div {
   font-family: Arial, sans-serif;
 }
+
+/* The hand pointer over buttons, which Tailwind 4 no longer gives; not over greyed-out ones. */
+@layer base {
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}

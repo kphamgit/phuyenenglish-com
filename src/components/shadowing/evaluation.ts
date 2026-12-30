@@ -256,12 +256,13 @@ export interface ShadowingPrompt {
 
 // One word of sentence_viet_words: the word as written, spaCy's tag (e.g. "VERB"), its
 // Vietnamese code (null when there's none), and where the code came from: the word's saved
-// viet_pron_code in the dictionary, or made on the fly (not in the dictionary).
+// viet_pron_code in the dictionary, made on the fly (not in the dictionary), or picked by the
+// teacher before sending.
 export interface VietWord {
   word: string;
   pos: string | null;
   code: string | null;
-  from?: 'dictionary' | 'generated';
+  from?: 'dictionary' | 'generated' | 'teacher';
 }
 
 // The melody chart's syllable labels: the IPA syllables with their stress marks ("ə", "ˈpɒ",

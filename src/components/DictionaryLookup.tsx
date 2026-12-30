@@ -24,8 +24,8 @@ export interface DictPartOfSpeech {
   id?: number;          // used to attach auto-generated audio to this POS when creating a word
   name: string;
   audio_blob?: string;  // blob name (no ".mp3") set by the backend when audio was generated; "" = none
-  viet_pron_code?: string | null; // JSON-array string: the American/flapped form (T -> đ)
-  viet_pron_code_standard?: string | null; // JSON-array string: the STANDARD/non-flapped form (keeps t)
+  viet_pron_code?: string | null; // JSON-array string: the flapped T form (T -> đ)
+  viet_pron_code_standard?: string | null; // JSON-array string: the clear T form (keeps t)
   senses?: DictSense[];
 }
 
@@ -126,8 +126,8 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
       .finally(() => setLoading(false));
   };
 
-  // Create a not-found word in the local dictionary, then display it and make its audio in the
-  // default ElevenLabs voice (Matilda, normal + slow; shared by every part of speech).
+  // Create a not-found word in the local dictionary, then display it and make the Azure audio
+  // (default voice, normal + slow) of each part of speech.
   const createWord = () => {
     const w = (notFoundWord || "").trim();
     if (!w) return;
@@ -142,13 +142,16 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
         const data = res.data as DictEntry[];
         setEntries(data);
         setNotFoundWord(null);
-        // Make the word's audio, then refresh so the Play buttons appear.
-        const headWord = data[0]?.head_word;
-        if (headWord) {
-          api.post("/english/word_audio/", { word: headWord })
+        // Make each part of speech's audio, then refresh so the Play buttons appear.
+        const jobs = data.flatMap((entry) =>
+          (entry.part_of_speeches || []).filter((pos) => pos.id != null).map((pos) =>
+            api.post("/api/create-azure-audio/", { pos_id: pos.id, text: entry.head_word, pron: "" })
+              .catch((err) => console.error("Creating the word's audio failed:", err))));
+        if (jobs.length > 0) {
+          Promise.all(jobs)
             .then(() => api.post("/english/read-dictionary/", { word: w, source, user_name: name }))
             .then((r) => setEntries(r.data as DictEntry[]))
-            .catch((err) => console.error("Creating the word's audio failed:", err));
+            .catch((err) => console.error("Refreshing the word failed:", err));
         }
       })
       .catch((err) => {
@@ -306,18 +309,18 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
                       <FaPlayCircle className="inline text-lg" />
                     </button>
                   )}
-                  {/* Vietnamese pronunciation: STANDARD (non-flapped) first, AMERICAN (flapped,
-                      T->đ) only when it differs. Staff users (is_staff or student_staff) get a
+                  {/* Vietnamese pronunciation: clear T first, flapped T (T->đ)
+                      only when it differs. Staff users (is_staff or student_staff) get a
                       Copy button next to each form that copies the RAW code (parens intact,
                       wrapped in /.../) for pasting into an SR prompt. */}
                   {(() => {
-                    const standard = parseVietProns(pos.viet_pron_code_standard);
-                    const american = parseVietProns(pos.viet_pron_code);
-                    const primaryIsStandard = standard.length > 0;
-                    const primary = primaryIsStandard ? standard : american; // fallback if not backfilled
+                    const clearT = parseVietProns(pos.viet_pron_code_standard);
+                    const flappedT = parseVietProns(pos.viet_pron_code);
+                    const primaryIsClearT = clearT.length > 0;
+                    const primary = primaryIsClearT ? clearT : flappedT; // fallback if not backfilled
                     if (primary.length === 0) return null;
-                    const differs = standard.length > 0 && american.length > 0
-                      && JSON.stringify(standard) !== JSON.stringify(american);
+                    const differs = clearT.length > 0 && flappedT.length > 0
+                      && JSON.stringify(clearT) !== JSON.stringify(flappedT);
                     const label = (t: string) => (
                       <span className="text-[0.6em] uppercase tracking-wide text-gray-500 align-middle">{t}</span>
                     );
@@ -335,7 +338,7 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
                         {canAdd && list.length > 0 && (
                           <button
                             onClick={() => copyRawPron(list.join(", "), key)}
-                            title={`Copy the raw ${tag} pronunciation (with parentheses) for an SR prompt`}
+                            title={`Copy the raw ${showLabel ? `${tag} ` : ""}pronunciation (with parentheses) for an SR prompt`}
                             className="text-[0.7em] px-1.5 py-0.5 rounded bg-gray-600 hover:bg-gray-800 text-white align-middle"
                           >
                             {copiedKey === key ? "Copied!" : "Copy"}
@@ -345,9 +348,9 @@ export default function DictionaryLookup({ mode = "student" }: { mode?: "student
                     );
                     return (
                       <span className="ml-2 inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {form(primary, primaryIsStandard ? "Standard" : "American",
-                              primaryIsStandard ? `${ei}-${pi}-std` : `${ei}-${pi}-am`, differs)}
-                        {differs && form(american, "American", `${ei}-${pi}-am`, true)}
+                        {form(primary, primaryIsClearT ? "Clear T" : "Flapped T",
+                              primaryIsClearT ? `${ei}-${pi}-clear` : `${ei}-${pi}-flapped`, differs)}
+                        {differs && form(flappedT, "Flapped T", `${ei}-${pi}-flapped`, true)}
                       </span>
                     );
                   })()}

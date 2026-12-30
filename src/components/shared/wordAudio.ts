@@ -4,8 +4,9 @@
 //   elevenlabs/matilda/slow/<word>.mp3   the same, slow (0.7)
 //   <word>.mp3, slow_<word>.mp3          the older Azure voice: the fallback until every word has
 //                                        Matilda audio. French words only have these ("fr_<word>.mp3").
-// A dictionary entry says which voices it has (audio_voices); a loose word (a quiz word, a card) is
-// tried in Matilda's voice first and falls back to the older file when hers doesn't exist.
+// The dictionary plays the Azure voice (a part of speech's audio_blob), and Matilda only when there
+// is no Azure file (audio_voices says which voices an entry has). A loose word (a quiz word, a card)
+// is tried in Matilda's voice first and falls back to the Azure file when hers doesn't exist.
 
 export const TTS_BASE = 'https://kphamazureblobstore.blob.core.windows.net/tts-audio/';
 export const WORD_VOICE = 'matilda';
@@ -76,19 +77,19 @@ const playPair = (normalUrl: string, slowUrl: string) => {
   });
 };
 
-// A dictionary part of speech's Play button: the word in Matilda's voice when its entry has it,
-// else the part of speech's older Azure clip. null when there's neither.
+// A dictionary part of speech's Play button: its Azure audio, else the word in Matilda's voice (words
+// added while ElevenLabs was used, 2026-11-29 to 2026-12-30). null when there's neither.
 export const dictionaryPlayer = (
   entry: { audio_voices?: string[]; audio_key?: string },
   pos: { audio_blob?: string },
 ): (() => void) | null => {
-  if (entry.audio_key && (entry.audio_voices ?? []).includes(WORD_VOICE)) {
-    const key = entry.audio_key;
-    return () => playPair(voiceUrl(key), voiceUrl(key, true));
-  }
   if (pos.audio_blob) {
     const blob = pos.audio_blob;
     return () => playPair(`${TTS_BASE}${blob}.mp3`, `${TTS_BASE}slow_${blob}.mp3`);
+  }
+  if (entry.audio_key && (entry.audio_voices ?? []).includes(WORD_VOICE)) {
+    const key = entry.audio_key;
+    return () => playPair(voiceUrl(key), voiceUrl(key, true));
   }
   return null;
 };
