@@ -7,6 +7,9 @@ export type UserRowProps = {
   live_total_score?: number;
   live_question_number?: number;
   live_user_answer?: string;
+  // Video live quiz: the student finished watching the segment and is ready for its questions
+  // (student_ready_for_question); the teacher's scoreboard shows a tick after the name.
+  ready_for_question?: boolean;
 };
 
 // The group key (Django api/live_groups.py) of the users who have no group; a group's is its id.

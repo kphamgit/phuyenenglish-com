@@ -234,7 +234,16 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     // Words the teacher marked "to learn" in the pushed text; shown to the student as buttons.
     const [liveTextMarkedWords, setLiveTextMarkedWords] = useState<MarkedWord[]>(saved.markedWords);
 
-    const {liveQuizId, liveQuestionNumber, setLiveQuizId} = useUserConnections();
+    const {liveQuizId, liveQuestionNumber, setLiveQuizId, setLiveQuestionNumber} = useUserConnections();
+    // A live quiz the teacher just started, waiting for the student to accept it in a toast (as
+    // Shadowing, Phonics… do), and the latest question and video segment the teacher sent
+    // meanwhile, so accepting opens there. A reconnect during a live quiz (welcome_message) still
+    // goes straight back in.
+    const [quizInvite, setQuizInvite] = useState<string | null>(null);
+    const quizInviteQuestion = useRef<number | undefined>(undefined);
+    const quizInviteSegment = useRef<number | undefined>(undefined);
+    // The video segment a video live quiz opens at (the one sent before Accept, if any).
+    const [liveQuizStartSegment, setLiveQuizStartSegment] = useState<number | undefined>(undefined);
 
     // While the student is on a take-quiz route, disable the Navbar so they leave via "Terminate Quiz".
     // TakeQuiz reports the path of a quiz it finished (via Outlet context), so the Navbar is
@@ -376,18 +385,20 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     
         if (data.message_type === "live_quiz_id") {
             console.log("HomeStudent: received live_quiz_id message from server, quiz id:", data.content);
-            setLiveQuizId(data.content);
-            // send acknowledgement back to server that student received the quiz id
-            if (!websocketRef.current) {
-                alert("WebSocket is not connected.");
-                return;
-            }
-            // if there's no quiz id passed in from props, alert and return
-            websocketRef.current.send(JSON.stringify({
-                message_type: "student_acknowleged_live_quiz_id",
-                message: data.content,  // should contain quiz id
-                user_name: name,    // identify sender, which is teacher
-            }));
+            // Held for the student to accept (acceptQuizInvite), not opened at once.
+            setQuizInvite(data.content);
+            quizInviteQuestion.current = undefined;
+            quizInviteSegment.current = undefined;
+            chimeAudioRef.current?.play().catch(() => {});
+        }
+        else if (data.message_type === "live_question_number") {
+            // Noted while the quiz waits to be accepted (the quiz takes them itself once it's open).
+            quizInviteQuestion.current = Number(data.content);
+        }
+        else if (data.message_type === "video_segment_number") {
+            // Likewise for a video quiz's segment; a new segment comes before its questions.
+            quizInviteSegment.current = Number(data.content);
+            quizInviteQuestion.current = undefined;
         }
         else if (data.message_type === "live_image") {
             // Teacher pushed an image to students; show the latest one.
@@ -448,6 +459,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         else if (data.message_type === "live_quiz_terminated") {
             //console.log("HomeStudent: Received terminate_live_quiz message from server.");
              setLiveQuizId(null);
+             setQuizInvite(null);
              setIsLiveVideoQuiz(false);
              //setLiveQuestionNumber(undefined);
         }
@@ -459,6 +471,22 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         eventEmitter?.off("message", handleMessage);
       };
     }, [eventEmitter]); // Only include eventEmitter in the dependency array
+
+    // The student accepted the live quiz: it opens (at the question the teacher is on, if one was
+    // sent while it waited), and the server is told the student has it.
+    const acceptQuizInvite = () => {
+        if (!quizInvite) return;
+        // Always set, so a question number left from an earlier quiz isn't taken for this one's.
+        setLiveQuestionNumber?.(quizInviteQuestion.current);
+        setLiveQuizStartSegment(quizInviteSegment.current);
+        setLiveQuizId(quizInvite);
+        websocketRef.current?.send(JSON.stringify({
+            message_type: "student_acknowleged_live_quiz_id",
+            message: quizInvite,  // the quiz id
+            user_name: name,
+        }));
+        setQuizInvite(null);
+    };
 
     // The teacher assigned a quiz to this student (ws-server sends it only to them): refresh the
     // list, chime, and say so in a toast.
@@ -544,6 +572,8 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     // If a live quiz becomes active while it's open, close it.
     // (Adjusted while rendering, not in an effect: no extra render with both shown.)
     if (liveQuizId && showVocabReview) setShowVocabReview(false);
+    // A live quiz shows in Playground: go there (on Accept, or a reconnect into one).
+    if (liveQuizId && homeTab !== "playground") setHomeTab("playground");
 
     // Listen for user logging out in other tabs. If that happends, reload this tab to reflect the logout state
     // which effectively logs out this tab as well and redirects to login page
@@ -579,30 +609,6 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     return (
         <div className="bg-amber-300 h-full w-full">       
             <div>
-                {liveQuizId ?
-                    <div>
-                        { (isLiveVideoQuiz && liveQuizVideoUrl) ?
-                            <div>{isLiveVideoQuiz.toString()}
-                                <TakeVideoQuizLive 
-                                    user_name={name} 
-                                    live_quiz_id={liveQuizId} 
-                                    video_url={liveQuizVideoUrl} 
-                                    video_segments={liveQuizVideoSegments} 
-                                    playKey={1} 
-                                    parent_callback={live_question_attempt_finished}
-                                    />
-                            </div>
-                        :
-                        <div className="bg-amber-200 py-2 min-h-screen">
-                            <TakeQuizLive
-                                parent_callback={live_question_attempt_finished}
-                                live_quiz_id={liveQuizId}
-                                live_question_number={liveQuestionNumber?.toString()}
-                            />
-                        </div>
-                        }
-                    </div>
-                    :
                     <>
                     {/* Top-level tabs (locked while taking a quiz, so it isn't left half done). */}
                     {/* Tab row: the tabs, then the Vocabulary Review button and the dictionary lookup
@@ -615,8 +621,9 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                                 role="tab"
                                 aria-selected={homeTab === tab}
                                 onClick={() => setHomeTab(tab)}
-                                disabled={inQuiz && homeTab !== tab}
-                                title={inQuiz && homeTab !== tab ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
+                                disabled={(inQuiz || !!liveQuizId) && homeTab !== tab}
+                                title={liveQuizId && homeTab !== tab ? "You're in a live quiz."
+                                    : inQuiz && homeTab !== tab ? "Finish or use “Terminate Quiz” to leave the quiz first." : undefined}
                                 className={`px-5 py-2 rounded-t-md text-base font-semibold ${
                                     homeTab === tab
                                         ? "bg-cyan-200 text-cyan-900"
@@ -638,11 +645,11 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                         <div className="ml-auto flex items-center gap-2 pb-2">
                             <button
                                 onClick={() => setShowVocabReview(true)}
-                                disabled={inQuiz}
+                                disabled={inQuiz || !!liveQuizId}
                                 className={`text-white text-sm px-3 py-1 rounded-md whitespace-nowrap ${
                                     dueCount ? "bg-amber-700 hover:bg-amber-800" : "bg-green-600 hover:bg-green-800"
                                 } ${
-                                    inQuiz ? "opacity-50 cursor-not-allowed" : ""
+                                    inQuiz || liveQuizId ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                             >
                                 Vocabulary Review{dueCount !== null && ` (${dueCount})`}
@@ -677,10 +684,33 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                         phonics, IPA). They arrive in any tab; while the student is on Quizzes they wait
                         here, and a toast and the tab's badge say so. */}
                     <div role="tabpanel" aria-label="Playground" hidden={homeTab !== "playground"} className={`bg-cyan-200 px-10 py-6 min-h-[75vh] ${homeTab === "playground" ? "flex flex-col" : "hidden"}`}>
-                        <p className="text-2xl font-bold text-cyan-900">Play Ground</p>
-                        {!showingActivity && (
-                            <p className="mt-2 text-gray-700">What your teacher sends during class (images, videos, audio, messages, shadowing, phonics, IPA) appears here.</p>
+                        {/* A live quiz: its ID, then the question (the activities stay mounted, hidden). */}
+                        {liveQuizId && (
+                            <div>
+                                <p className="text-lg font-semibold text-cyan-900">Live quiz · Quiz ID {liveQuizId}</p>
+                                {(isLiveVideoQuiz && liveQuizVideoUrl) ?
+                                    <TakeVideoQuizLive
+                                        user_name={name}
+                                        live_quiz_id={liveQuizId}
+                                        video_url={liveQuizVideoUrl}
+                                        video_segments={liveQuizVideoSegments}
+                                        playKey={1}
+                                        parent_callback={live_question_attempt_finished}
+                                        initial_segment_number={liveQuizStartSegment}
+                                        initial_question_number={liveQuestionNumber}
+                                    />
+                                :
+                                    <div className="py-2">
+                                        <TakeQuizLive
+                                            parent_callback={live_question_attempt_finished}
+                                            live_quiz_id={liveQuizId}
+                                            live_question_number={liveQuestionNumber?.toString()}
+                                        />
+                                    </div>
+                                }
+                            </div>
                         )}
+                        <div className={liveQuizId ? "hidden" : "contents"}>
                         {activeKind === "image" && liveImageUrl && (
                             <div className="flex flex-col items-center my-4">
                                 <img
@@ -771,20 +801,20 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                             panel's column): a recording goes to the teacher's Playground tab. Not while
                             an activity with its own Record button is shown (unmounting it stops a
                             recording in progress). */}
-                        {!recordingActivity && (
+                        </div>
+                        {!recordingActivity && !liveQuizId && (
                             <div className="mt-auto border-t border-cyan-400 pt-2">
                                 <PlaygroundRecorder />
                             </div>
                         )}
                     </div>
                     </>
-                }
 
             </div>
 
             {/* An activity held while Playground shows another: Accept swaps it in. A newer one takes
                 its place in the toast. */}
-            {!liveQuizId && homeTab === "playground" && incoming && (
+            {!liveQuizId && !quizInvite && homeTab === "playground" && incoming && (
                 <div className="fixed top-4 right-4 z-40 w-80 rounded-lg border-2 border-cyan-500 bg-white p-3 shadow-xl" role="status">
                     <p className="text-sm text-gray-800">
                         🔔 Your teacher sent {ACTIVITY_NAMES[incoming.kind]}
@@ -804,8 +834,22 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                 assigned (on any tab; it stays until the student opens the assignments or closes it),
                 then the live activities that arrived while the student wasn't on Playground (they
                 stay until the student goes to Playground or closes them; the tab's badge stays then). */}
-            {!liveQuizId && (assignmentToast || (homeTab !== "playground" && unseen.some((u) => u.toast))) && (
+            {!liveQuizId && (quizInvite || assignmentToast || (homeTab !== "playground" && unseen.some((u) => u.toast))) && (
                 <div className="fixed top-[20px] right-[20px] z-50 flex w-80 flex-col gap-2">
+                    {/* A live quiz the teacher started: first, on any tab; Accept opens it. */}
+                    {quizInvite && (
+                        <div role="status" className="rounded-lg border-2 border-amber-500 bg-white p-3 shadow-xl">
+                            <p className="text-sm text-gray-800">
+                                🔔 Your teacher started a live quiz. Accept it to join.
+                            </p>
+                            <button
+                                onClick={acceptQuizInvite}
+                                className="mt-2 rounded-md bg-amber-600 px-3 py-1 text-sm font-semibold text-white hover:bg-amber-700"
+                            >
+                                Accept
+                            </button>
+                        </div>
+                    )}
                     {assignmentToast && (
                         <div role="status" className="rounded-lg border-2 border-red-400 bg-white p-3 shadow-xl">
                             <div className="flex items-start gap-2">

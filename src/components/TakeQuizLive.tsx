@@ -269,7 +269,6 @@ function TakeQuizLive({ live_quiz_id , live_question_number,  parent_callback}: 
       <div className="grid grid-cols-[3fr_1fr] gap-4 mr-5 bg-gray-200 min-h-screen">
         {/* Left Column */}
         <div className="bg-cyan-400 py-2 px-10 h-full">
-          <div>Pending question attempt: {pendingQuestionAttempt.toString()}</div>
           <div className='bg-cyan-300 flex flex-row justify-center items-center mt-5 mb-3'>
             <span className='mx-3'>Quiz ID:</span>
             <span className={`text-red-300 text-md font-bold border-2 mr-5  border-red-400 rounded-full px-2 py-0 inline-block`}>{live_quiz_id} </span>

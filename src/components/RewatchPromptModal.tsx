@@ -9,10 +9,10 @@ export default function RewatchPromptModal({ onYes, onNo, rewatchesLeft }: Rewat
   return (
     <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg shadow-xl p-8 w-96 text-center">
-        <h2 className="text-xl font-bold mb-4 text-gray-800">Watch the segment again?</h2>
+        <h2 className="text-xl font-bold mb-4 text-gray-800">Watch again?</h2>
         <p className="text-gray-600 mb-6">
           {canRewatch
-            ? <>You can only watch <span className="font-semibold text-amber-600">{rewatchesLeft}</span>more times.</>
+            ? <>You can only watch <span className="font-semibold text-amber-600">{rewatchesLeft}</span> more {rewatchesLeft === 1 ? "time" : "times"}.</>
             : 'This is the last time you can watch.'}
         </p>
         <div className="flex gap-4 justify-center">

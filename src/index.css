@@ -8,6 +8,21 @@
 }
 .assignment-blink { animation: assignment-blink 1s ease-in-out infinite; }
 
+/* A video live quiz's segment box (TakeVideoQuizLive) when the teacher sends that segment: its
+   border pulses three times, then stays as it was. */
+@keyframes segment-ping {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { border-color: #15803d; box-shadow: 0 0 0 3px #22c55e; }
+}
+.segment-ping { animation: segment-ping 0.7s ease-in-out 3; }
+
+/* The video live quiz's Play button after a new segment arrives: blinks until pressed. */
+@keyframes play-blink {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; opacity: 1; }
+  50% { box-shadow: 0 0 0 4px #f59e0b; opacity: 0.6; }
+}
+.play-blink { animation: play-blink 1s ease-in-out infinite; }
+
 /* The whole app's font. */
 div {
   font-family: Arial, sans-serif;

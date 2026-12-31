@@ -37,6 +37,10 @@ function StudentScoreRow({ user, onNameClick }: { user: UserRowProps; onNameClic
       ) : (
         <div>{user.name}</div>
       )}
+      {/* Video live quiz: done watching the segment, ready for its questions. */}
+      {user.ready_for_question && (
+        <span className="ml-1 font-bold text-green-700" title="Finished watching: ready for questions">✓</span>
+      )}
       {user.live_question_number !== undefined && (
         <>
           <div className={`${user.live_score === undefined ? "bg-amber-600" : "bg-green-600"} py-0 ml-1 px-2 rounded-full text-md text-white`}>
@@ -161,6 +165,12 @@ interface ScoreBoardProps {
             }));
            
         }
+        else if (data.message_type === "student_ready_for_question") {
+            // A student finished watching the video segment (true) or got a new one (false).
+            const sender = data.user_name;
+            const ready = data.content === true;
+            setUserRows((prevRows) => prevRows.map((row) => row.name === sender ? { ...row, ready_for_question: ready } : row));
+        }
         else if (data.message_type === "live_quiz_terminated") {
             //console.log("ScoreBoard: Received live_quiz_terminated message from server.");
             // Quiz ended: clear every scoreboard field so each row shows only the name. When it was
@@ -172,6 +182,7 @@ interface ScoreBoardProps {
                 live_total_score: undefined,
                 live_question_number: undefined,
                 live_user_answer: undefined,
+                ready_for_question: undefined,
             })));
         }
       }

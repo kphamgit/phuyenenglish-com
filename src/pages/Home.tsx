@@ -243,9 +243,15 @@ function Home() {
                         <Link to="/logout">Log out</Link>
                     </span>
                 </div>
+                {/* A teacher (staff) with no group: warn, since they teach a group. */}
+                {isStaff && !group && (
+                    <div role="alert" className="mx-10 -mt-6 mb-6 inline-block rounded-md border-2 border-amber-500 bg-amber-100 px-3 py-1 text-amber-900">
+                        ⚠ You are not assigned to a group. Set one for yourself in the teacher app → Users → Edit.
+                    </div>
+                )}
                 {group && (
                     <div className="text-red-800 mx-10 -mt-6 mb-6">
-                        You are in <span className="font-bold">Group {group.number}</span>
+                        {isStaff ? "You are teaching " : "You are in "}<span className="font-bold">Group {group.number}</span>
                         {/* The name too, when it's more than "Group <number>". */}
                         {group.name && group.name !== `Group ${group.number}` && <span> ({group.name})</span>}
                     </div>

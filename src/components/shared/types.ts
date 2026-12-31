@@ -84,6 +84,7 @@ interface BaseWebSocketMessageProps {
   "playground_voice" |
   "force_logout" |
   "student_acknowleged_live_quiz_id" |
+  "student_ready_for_question" |
   "disconnect_user" |
   "cache_query_response" | 
   "live_quiz_terminated" |

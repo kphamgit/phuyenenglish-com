@@ -4,6 +4,7 @@ import RewatchPromptModalLive from './RewatchPromptModalLive'
 import type { ProcessQuestionAttemptResultsProps, QuestionAttemptAssesmentResultsProps, QuestionProps, VideoSegment, WebSocketMessageProps } from './shared/types';
 import { useWebSocket } from './context/WebSocketContext';
 import api from '../api';
+import chimeSound from '../assets/chime.mp3';
 import DOMPurify from 'dompurify';
 
 import QuestionAudio from './shared/QuestionAudio';
@@ -44,14 +45,37 @@ function parseTime(t: string | number | undefined): number {
     video_segments: VideoSegment[];
     playKey: number; // changing this prop will force the player to reload and play from the start time
     parent_callback: () => void;   // to notify parent component when a
+    // Where the teacher already is when the student joins late (accepting the quiz's toast, or a
+    // reconnect): the last segment and/or question sent. Read once, at mount.
+    initial_segment_number?: number;
+    initial_question_number?: number;
+}
+
+// A small, soft chime (a short sine "ding", made here, no file) for a new video segment.
+function playSmallChime() {
+    try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 1046.5; // C6
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.5);
+        osc.onended = () => { void ctx.close(); };
+    } catch { /* no audio: just the animation */ }
 }
 
 // How many times a user may rewatch each segment before they must move on.
 const MAX_REWATCHES = 3;
 
-function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments, parent_callback }: TakeVideoQuizLiveProps) {
+function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments, parent_callback, initial_segment_number, initial_question_number }: TakeVideoQuizLiveProps) {
 
-    const [activeSegment, setActiveSegment] = useState<VideoSegment | null>(null);
+    const [activeSegment, setActiveSegment] = useState<VideoSegment | null>(
+        () => video_segments.find((seg) => seg.segment_number === initial_segment_number) ?? null);
     const [showRewatchPrompt, setShowRewatchPrompt] = useState<boolean>(false);
     const [rewatchesLeft, setRewatchesLeft] = useState<number>(MAX_REWATCHES);
     // Local play trigger: bump to (re)play the active segment. Seeded from the `playKey` prop
@@ -62,11 +86,16 @@ function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments,
 
     const videoId = extractVideoId(video_url) || 'dQw4w9WgXcQ';
 
-    const {eventEmitter } = useWebSocket();
+    const {eventEmitter, websocketRef } = useWebSocket();
 
-    const [liveQuestionNumber, setLiveQuestionNumber] = useState<string | null>(null);
+    const [liveQuestionNumber, setLiveQuestionNumber] = useState<string | null>(
+        initial_question_number ? String(initial_question_number) : null);
 
+    // The chime for a new question (as in TakeQuizLive); a new segment has its own small one.
     const chimeAduioRef = useRef<HTMLAudioElement | null>(null);
+    useEffect(() => {
+      chimeAduioRef.current = new Audio(chimeSound);
+    }, []);
 
     const [pendingQuestionAttempt, setPendingQuestionAttempt] = useState<boolean>(false); // to track if a question attempt is being processed by the server. This is important to prevent multiple submissions of the same question attempt when user clicks submit button multiple times before receiving a response from the server.
 
@@ -81,6 +110,11 @@ function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments,
     const [showIncorrectModal, setShowIncorrectModal] = useState(false);
 
     const [showYouTubePlayer, setShowYouTubePlayer] = useState<boolean>(true);
+    // Bumped when the teacher sends a segment: the active segment's box re-mounts (its key) and its
+    // border pulses again. 0 = none received yet (a late join's first segment doesn't pulse).
+    const [segmentPing, setSegmentPing] = useState(0);
+    // The Play button blinks from a new segment until the student presses it.
+    const [playBlink, setPlayBlink] = useState(false);
             
     const [, setMyLiveScore] = useState<UserRowProps>({
           name: user_name || '', 
@@ -119,6 +153,7 @@ function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments,
 
     // Play (or replay) the current active segment by bumping the play trigger.
     const handlePlaySegment = () => {
+      setPlayBlink(false);
       if (activeSegment) {
         setPlayTrigger((k) => (k ?? 0) + 1);
       }
@@ -134,8 +169,19 @@ function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments,
       handleReplay();
     };
 
+    // Tells the teacher (ws-server passes it to them only) whether this student is ready for the
+    // segment's questions: the tick after their name on the scoreboard.
+    const sendReady = (ready: boolean) => {
+      websocketRef.current?.send(JSON.stringify({
+        message_type: "student_ready_for_question",
+        content: ready,
+        user_name,
+      }));
+    };
+
     const handleRewatchNo = () => {
       setShowRewatchPrompt(false);
+      sendReady(true);
       // Hide the video (the player is gated on `!showQuestion`) while keeping `activeSegment`
       // so we still know which segment's question(s) to show next.
       // setShowQuestion(true);
@@ -160,11 +206,11 @@ useEffect(() => {
             //console.log("TakeVDQuizLive: received video_segment_number message from server, segment number:", data.content);
             setActiveSegment(video_segments.find((seg) => seg.segment_number === Number(data.content)) || null);
             setShowYouTubePlayer(true); // show the video player when a new segment is received
-            if (chimeAduioRef.current) {
-                chimeAduioRef.current.play().catch((error) => {
-                    console.error("Error playing chime sound:", error);
-                });
-            }
+            // The segment's box: its border pulses (restarted each time), with a small chime.
+            setSegmentPing((n) => n + 1);
+            setPlayBlink(true);
+            sendReady(false); // watching again: the teacher's tick goes
+            playSmallChime();
         }
         if (data.message_type === "live_question_number") {
             //console.log("TakeQuizLive: Received live_question_number message from server, question number:", data.content);
@@ -184,15 +230,10 @@ useEffect(() => {
       };
     }, [eventEmitter]); // Only include eventEmitter in the dependency array
 
-    const displayPendingQuestionStatus = () => {
-        // only display status if quiz_id is set
-        if (live_quiz_id) {
-            if (!showQuestion) {
-              return "Waiting for question ...";
-                //return <div>Question number: {question?.question_number}</div>
-            }
-        }
-      }
+    // "Waiting for question ..." only once the student said they're ready ("No, I'm ready to
+    // receive questions" in the rewatch prompt hides the video): not while the segment is still
+    // there to watch. It stays between questions of the same segment, until a new segment comes.
+    const waitingForQuestion = !!live_quiz_id && !showQuestion && !showYouTubePlayer;
 
 
     const fetchLiveQuestion = useEffectEvent((questionNum: number) => {
@@ -330,20 +371,29 @@ useEffect(() => {
             />
         )}
 
-        { (!showQuestion || video_segments.length > 0) && (
+        {/* The Play button and segment boxes: not with "Waiting for question ...". */}
+        { (!showQuestion || video_segments.length > 0) && !waitingForQuestion && (
             <div className="mt-2 flex justify-center items-center gap-2">
                 { !showQuestion && (
                   <button
                     onClick={handlePlaySegment}
                     disabled={!activeSegment}
-                    className="px-4 py-2 rounded-md bg-green-600 hover:bg-green-700 text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-green-600"
+                    className={`px-4 py-2 rounded-md bg-green-600 hover:bg-green-700 text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-green-600 ${playBlink && activeSegment ? 'play-blink' : ''}`}
                   >
                     Play
                   </button>
                 )}
-                {video_segments.map((seg) => (
-                   <span key={seg.id} className={`p-2 ${activeSegment?.segment_number === seg.segment_number ? 'bg-green-500 text-white font-bold' : 'bg-blue-200'}`}>{seg.segment_number}</span>
-                ))}
+                {video_segments.map((seg) => {
+                   const active = activeSegment?.segment_number === seg.segment_number;
+                   return (
+                     <span
+                       key={active ? `${seg.id}-${segmentPing}` : seg.id}
+                       className={`p-2 rounded border-2 ${active ? 'bg-green-500 text-white font-bold border-green-800' : 'bg-blue-200 border-blue-500'} ${active && segmentPing > 0 ? 'segment-ping' : ''}`}
+                     >
+                       {seg.segment_number}
+                     </span>
+                   );
+                })}
             </div>
         )
         }
@@ -375,9 +425,9 @@ useEffect(() => {
               </button>
             </div>
 
-          ) : (
+          ) : waitingForQuestion && (
             <div className="col-span-8 mx-15 my-5 p-10 rounded-md bg-cyan-200 text-center text-xl text-gray-700">
-              {displayPendingQuestionStatus()}
+              Waiting for question ...
             </div>
           )}
 
