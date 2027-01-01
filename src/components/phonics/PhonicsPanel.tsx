@@ -67,7 +67,7 @@ const errorText = (err: unknown, what: string) => {
 type PhonicsSubtab = PhonicsDropdownVoice | "ipa" | "compare";
 
 const SUBTABS: { value: PhonicsSubtab; label: string }[] = [
-  { value: "voiced_english", label: "English Phonics" },
+  { value: "voiced_english", label: "English/Mix Phonics" },
   { value: "ipa", label: "IPA Training" },
   { value: "voiced_vietnamese", label: "Vietnamese Phonics" },
   { value: "compare", label: "Compare Phonics/IPA" },
@@ -274,7 +274,7 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
   return (
     <div className="flex flex-col gap-3 p-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-gray-800">{isEnglish ? "English Phonics" : "Vietnamese Phonics"}</h2>
+        <h2 className="text-lg font-bold text-gray-800">{isEnglish ? "English Phonics and Mixed English/Vietnamese Phonics" : "Vietnamese Phonics"}</h2>
         {/* The phonics server's readiness (Django → VoiceAnalyzer). */}
         <div className="flex items-center gap-2 text-xs">
           {health ? (
@@ -402,6 +402,15 @@ function PhonicsBench({ voice }: { voice: PhonicsDropdownVoice }) {
           </>
         )}
       </div>
+      {/* Mixed Vietnamese/English aliases (PhonicsAnalyser re-reads custom_phonemes.json when it changes). */}
+      <p className="text-sm text-gray-700">
+          <b>You can send mixed Vietnamese/English aliases</b> such as{" "}
+          <code className="font-semibold text-red-700">"sờ-v, xì-z..."</code>. In PhonicsAnalyzer, make sure you have
+          those aliases defined in the file <code className="font-semibold text-red-700">custom_phonemes.json</code> as
+          well as the audio files under <code className="font-semibold text-red-700">assets/phonics/words</code>. After
+          you change the custom phonemes file and save it, VoiceAnalyzer (which calls PhonicsAnalyzer) will automatically pick up the
+          changes.
+      </p>
       <div className="flex flex-col gap-1">
         <label className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
           <b className="text-red-700">Target phoneme *</b>
