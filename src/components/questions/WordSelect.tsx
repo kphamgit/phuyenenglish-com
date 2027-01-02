@@ -1,7 +1,8 @@
 import {type MouseEventHandler, useRef, useState} from 'react'
 import { playWord } from '../shared/wordAudio'
+import { isPunctuation } from './punctuation'
 //import { useAppDispatch } from '../../redux/store';
-//import { MyProps } from './WordsSelect';
+//import { MyProps } from './punctuation';
 //import { setAnswerArray } from '../../redux/answerarray.js'
 //import classNames from 'classnames';
 
@@ -28,18 +29,10 @@ function WordSelect(props: WordSelectProps ) {
    };
    const spanRef = useRef<HTMLSpanElement>(null);
 
-   let btnClass = 'btn m-0 px-2 rounded-md py-1 bg-gray-200  ';
-
-   const btnClass1 = 'btn mx-0 px-0 py-1 rounded-md';
-
-   const btnClass2 = 'btn mx-0 pl-1 pr-1 rounded-md ';
-	
-   if (props.pair.word === '.' || props.pair.word === '?') {
-    btnClass = btnClass1; // Use btnClass1 if the word is a dot or question mark
-  } 
-  else if (props.pair.next_word === '.' || props.pair.next_word === '?') {
-    btnClass = btnClass2; // Use btnClass2 if the next word is a dot or question mark (i.e, word is at end of sentence)
-  }
+   // Every word is a chip; punctuation (. , ? ! ; :) is plain text right after the word before it.
+   let btnClass = isPunctuation(props.pair.word)
+      ? 'btn mx-0 px-0 py-1 rounded-md'
+      : 'btn m-0 px-2 rounded-md py-1 bg-gray-200  ';
 
   //else {
    // if (isHovered) btnClass += ' underline';
@@ -91,10 +84,8 @@ function WordSelect(props: WordSelectProps ) {
             >
               {props.pair.word}
             </span> 
-            { ((props.pair.next_word !== '.') && (props.pair.next_word !== ',') 
-            && (props.pair.next_word !== '!')  
-             && (props.pair.next_word !== '?') )  
-                && <span>&nbsp;</span>} 
+            {/* an ordinary space, so a long sentence wraps between words (a &nbsp; wouldn't) */}
+            {!isPunctuation(props.pair.next_word) && ' '}
         </>
     )
     

@@ -9,29 +9,19 @@ interface Props {
  
   export interface MyProps {group_id: number, word: string, next_word: string}
 
-// "Hi, Tom." -> Hi / , / Tom / . (a final . , ? ! becomes a word of its own), each with the word
-// after it ("" for the last); group_id alternates 0, 1, 0...
+// "Hi, Tom." -> Hi / , / Tom / . (the punctuation at the end of a word becomes a token of its own),
+// each with the token after it ("" for the last); group_id alternates 0, 1, 0...
 function wordPairs(content: string | undefined): MyProps[] {
     const my_arr: string[] = []
-    content?.split(' ').forEach( word => {
-        if(word.indexOf('.') >= 0 ) {
-                my_arr.push(word.slice(0, -1))
-                my_arr.push('.')
-        }
-        else if (word.indexOf(',') >= 0) {
-            my_arr.push(word.slice(0, -1))
-            my_arr.push(',')
-        }
-        else if (word.indexOf('?') >= 0) {
-            my_arr.push(word.slice(0, -1))
-            my_arr.push('?')
-        }
-        else if (word.indexOf('!') >= 0) {
-            my_arr.push(word.slice(0, -1))
-            my_arr.push('!')
+    content?.trim().split(/\s+/).forEach( token => {
+        if (!token) return
+        const m = token.match(/^(.*?)([.,?!;:]+)$/)
+        if (m) {
+            if (m[1]) my_arr.push(m[1])
+            my_arr.push(m[2])
         }
         else {
-                my_arr.push(word)
+            my_arr.push(token)
         }
     })
     return my_arr.map((word, i) => ({
@@ -68,7 +58,7 @@ export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
     // One block, so the words flow as a sentence: QuestionInput centres each question in a
     // column, which would put loose words (a fragment) one per line.
     return (
-        <div className="leading-loose">
+        <div className="leading-loose max-w-full break-words">
             {
                 words.map((pair, index) => {
                     return <WordSelect key = {index} index={index} group_id={pair.group_id} pair ={pair} addWordToAnswer={addWordToAnswer} removeWordFromAnswer={removeWordFromAnswer} />

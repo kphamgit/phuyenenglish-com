@@ -13,6 +13,7 @@ import {
 import { ReferenceAnalysisView, type ReferenceAnalysis, type ReferenceWordAnalysis } from "./shadowing/ReferenceAnalysisView";
 import ShadowingResults from "./shadowing/ShadowingResults";
 import VietCodePicker, { type VietPick } from "./shadowing/VietCodePicker";
+import CmuStressPattern from "./shadowing/CmuStressPattern";
 import { PlayButton } from "./shadowing/PlayButton";
 import { toWav16kMono, wavFileName } from "./shared/wav";
 
@@ -257,16 +258,16 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
     };
     // How closely each stress word's melody (pitch shape) must follow the reference's. Higher = stricter.
     const [melodyMinSimilarity, setMelodyMinSimilarity] = useState(DEFAULT_MELODY_MIN_SIMILARITY);
-    // Which syllable of each stress word should be stressed: the CMU dictionary's (the reference
-    // audio as fallback, e.g. at the end of a Yes/No question), except for these stress words (lower
-    // case), which the teacher ticked to be checked against the reference voice.
-    const [referenceStressWords, setReferenceStressWords] = useState<Set<string>>(new Set());
-    const usesReferenceVoice = (word: string) => referenceStressWords.has(word.trim().toLowerCase());
+    // Which syllable of each stress word should be stressed: the reference voice's ("Use reference
+    // voice", ticked by default), except for these stress words (lower case), which the teacher
+    // unticked to be checked against the CMU dictionary (the reference audio as its fallback).
+    const [dictionaryStressWords, setDictionaryStressWords] = useState<Set<string>>(new Set());
+    const usesReferenceVoice = (word: string) => !dictionaryStressWords.has(word.trim().toLowerCase());
     const setUsesReferenceVoice = (word: string, on: boolean) =>
-        setReferenceStressWords((all) => {
+        setDictionaryStressWords((all) => {
             const next = new Set(all);
-            if (on) next.add(word.trim().toLowerCase());
-            else next.delete(word.trim().toLowerCase());
+            if (on) next.delete(word.trim().toLowerCase());
+            else next.add(word.trim().toLowerCase());
             return next;
         });
     // The ticked words among the current stress words, as sent ("record, present").
@@ -1162,10 +1163,9 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                         <fieldset className="flex flex-col gap-3 rounded-md border border-gray-400 p-3">
                             <legend className="px-1 text-sm font-semibold">Word Stress</legend>
                             {/* Where the right stressed syllable of each stress word comes from. */}
-                            <p className="m-0 text-xs text-gray-600">
-                                Each stress word is checked against the stress pattern in the <strong>CMU dictionary</strong>.
-                                Tick <strong>Use reference voice</strong> next to a word to check it against the reference voice
-                                instead. A word with two stress patterns uses the dictionary's first one, which may not be the one
+                            <p className="m-0 text-sm text-gray-600">
+                                Each stress word is checked against the reference voice, unless <strong>Use reference voice</strong> is
+                                unticked, in which case it is checked against the stress pattern in the <strong>CMU dictionary</strong>. A word with two stress patterns uses the dictionary's first one, which may not be the one
                                 the sentence needs (record → reCORD, present → PREsent): tick such a word if it's the other.
                             </p>
                             {sentenceWords.length > 0 && (
@@ -1267,6 +1267,8 @@ export default function Shadowing({ mode }: { mode: SpeakingMode }) {
                                                 />
                                                 Use reference voice
                                             </label>
+                                            {/* Unticked: the dictionary decides, so show its pattern (a·POL·o·gy). */}
+                                            {word.trim() && !usesReferenceVoice(word) && <CmuStressPattern word={word} />}
                                             {(stressWordList.length > 1 || word !== "" || (stressIpaList[i] ?? "") !== "") && (
                                                 <button
                                                     type="button"
