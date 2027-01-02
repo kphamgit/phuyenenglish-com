@@ -9,6 +9,7 @@ import DOMPurify from 'dompurify';
 
 import QuestionAudio from './shared/QuestionAudio';
 import QuestionInput from './QuestionInput';
+import ListeningTip from './shared/ListeningTip';
 import { questionTypeName } from './shared/questionTypes';
 import type { ChildRef } from './TakeQuiz';
 import type { UserRowProps } from './context/UserConnectionsContext';
@@ -49,6 +50,7 @@ function parseTime(t: string | number | undefined): number {
     // reconnect): the last segment and/or question sent. Read once, at mount.
     initial_segment_number?: number;
     initial_question_number?: number;
+    initial_show_listening_tip?: boolean;  // the teacher ticked Show Listening Tip for the starting segment
 }
 
 // A small, soft chime (a short sine "ding", made here, no file) for a new video segment.
@@ -72,7 +74,9 @@ function playSmallChime() {
 // How many times a user may rewatch each segment before they must move on.
 const MAX_REWATCHES = 3;
 
-function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments, parent_callback, initial_segment_number, initial_question_number }: TakeVideoQuizLiveProps) {
+function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments, parent_callback, initial_segment_number, initial_question_number, initial_show_listening_tip }: TakeVideoQuizLiveProps) {
+    // The segment's Listening Tip shows only when the teacher ticked Show Listening Tip when sending it.
+    const [showListeningTip, setShowListeningTip] = useState(initial_show_listening_tip === true);
 
     const [activeSegment, setActiveSegment] = useState<VideoSegment | null>(
         () => video_segments.find((seg) => seg.segment_number === initial_segment_number) ?? null);
@@ -205,6 +209,7 @@ useEffect(() => {
         if (data.message_type === "video_segment_number") {
             //console.log("TakeVDQuizLive: received video_segment_number message from server, segment number:", data.content);
             setActiveSegment(video_segments.find((seg) => seg.segment_number === Number(data.content)) || null);
+            setShowListeningTip(data.show_listening_tip === true);
             setShowYouTubePlayer(true); // show the video player when a new segment is received
             // The segment's box: its border pulses (restarted each time), with a small chime.
             setSegmentPing((n) => n + 1);
@@ -360,6 +365,7 @@ useEffect(() => {
 
   return (
     <div>
+        { !showQuestion && !waitingForQuestion && activeSegment && showListeningTip && <ListeningTip tip={activeSegment.listening_tip} /> }
         { !showQuestion && showYouTubePlayer && (
             <CustomYoutubePlayer
             videoId={videoId}

@@ -14,6 +14,7 @@ import IncorrectModal from './IncorrectModal';
 import { needsRecording } from './shared/recordedQuestion';
 import CorrectModal from './CorrectModal';
 import QuestionInput from './QuestionInput';
+import ListeningTip from './shared/ListeningTip';
 import QuestionAudio from './shared/QuestionAudio';
 import DOMPurify from 'dompurify';
 //import { on } from 'events';
@@ -24,6 +25,7 @@ interface VideoSegment {
   segment_number: number,
   start_time: string,
   end_time: string,
+  listening_tip?: string,  // the teacher's short hint for this segment; "" = none
   question_ids: string
 }
 
@@ -605,6 +607,7 @@ export default function TakeVideoQuiz() {
             </button>
              </div>
         )}
+        { !showQuestion && activeSegment && <ListeningTip tip={activeSegment.listening_tip} /> }
         { !showQuestion && activeSegment && (
         <CustomYoutubePlayer
           videoId={videoId}

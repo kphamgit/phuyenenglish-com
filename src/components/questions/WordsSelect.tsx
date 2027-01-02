@@ -58,7 +58,7 @@ export const WordsSelect = forwardRef<ChildRef, Props>((props, ref) => {
     // One block, so the words flow as a sentence: QuestionInput centres each question in a
     // column, which would put loose words (a fragment) one per line.
     return (
-        <div className="leading-loose max-w-full break-words">
+        <div className="leading-loose max-w-full break-words m-[15px]">
             {
                 words.map((pair, index) => {
                     return <WordSelect key = {index} index={index} group_id={pair.group_id} pair ={pair} addWordToAnswer={addWordToAnswer} removeWordFromAnswer={removeWordFromAnswer} />

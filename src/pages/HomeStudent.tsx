@@ -244,6 +244,9 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     const quizInviteSegment = useRef<number | undefined>(undefined);
     // The video segment a video live quiz opens at (the one sent before Accept, if any).
     const [liveQuizStartSegment, setLiveQuizStartSegment] = useState<number | undefined>(undefined);
+    // Whether the teacher ticked Show Listening Tip when sending that segment.
+    const quizInviteShowTip = useRef(false);
+    const [liveQuizStartShowTip, setLiveQuizStartShowTip] = useState(false);
 
     // While the student is on a take-quiz route, disable the Navbar so they leave via "Terminate Quiz".
     // TakeQuiz reports the path of a quiz it finished (via Outlet context), so the Navbar is
@@ -389,6 +392,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
             setQuizInvite(data.content);
             quizInviteQuestion.current = undefined;
             quizInviteSegment.current = undefined;
+            quizInviteShowTip.current = false;
             chimeAudioRef.current?.play().catch(() => {});
         }
         else if (data.message_type === "live_question_number") {
@@ -398,6 +402,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         else if (data.message_type === "video_segment_number") {
             // Likewise for a video quiz's segment; a new segment comes before its questions.
             quizInviteSegment.current = Number(data.content);
+            quizInviteShowTip.current = data.show_listening_tip === true;
             quizInviteQuestion.current = undefined;
         }
         else if (data.message_type === "live_image") {
@@ -479,6 +484,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         // Always set, so a question number left from an earlier quiz isn't taken for this one's.
         setLiveQuestionNumber?.(quizInviteQuestion.current);
         setLiveQuizStartSegment(quizInviteSegment.current);
+        setLiveQuizStartShowTip(quizInviteShowTip.current);
         setLiveQuizId(quizInvite);
         websocketRef.current?.send(JSON.stringify({
             message_type: "student_acknowleged_live_quiz_id",
@@ -684,10 +690,9 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                         phonics, IPA). They arrive in any tab; while the student is on Quizzes they wait
                         here, and a toast and the tab's badge say so. */}
                     <div role="tabpanel" aria-label="Playground" hidden={homeTab !== "playground"} className={`bg-cyan-200 px-10 py-6 min-h-[75vh] ${homeTab === "playground" ? "flex flex-col" : "hidden"}`}>
-                        {/* A live quiz: its ID, then the question (the activities stay mounted, hidden). */}
+                        {/* A live quiz (the activities stay mounted, hidden). */}
                         {liveQuizId && (
                             <div>
-                                <p className="text-lg font-semibold text-cyan-900">Live quiz · Quiz ID {liveQuizId}</p>
                                 {(isLiveVideoQuiz && liveQuizVideoUrl) ?
                                     <TakeVideoQuizLive
                                         user_name={name}
@@ -697,6 +702,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                                         playKey={1}
                                         parent_callback={live_question_attempt_finished}
                                         initial_segment_number={liveQuizStartSegment}
+                                        initial_show_listening_tip={liveQuizStartShowTip}
                                         initial_question_number={liveQuestionNumber}
                                     />
                                 :

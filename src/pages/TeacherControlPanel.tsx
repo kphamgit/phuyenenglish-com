@@ -65,6 +65,8 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
         const [allQuestionNumbers, setAllQuestionNumbers] = useState<string[]>([]); // store all question numbers for the active live quiz
          
         const [inputVideoSegmentNumber, setInputVideoSegmentNumber] = useState("");
+        // Sent with each video segment number: students see the segment's Listening Tip only when ticked.
+        const [showListeningTip, setShowListeningTip] = useState(false);
 
         // A pasted image waiting to be sent to students, plus a local preview url and an in-flight flag.
         const [pastedImage, setPastedImage] = useState<File | null>(null);
@@ -594,6 +596,7 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
         websocketRef.current.send(JSON.stringify({
             message_type: "video_segment_number",
             content: inputVideoSegmentNumber,  // query key
+            show_listening_tip: showListeningTip,
             target_group: groupKey,
             user_name: name,    // identify sender, which is teacher
         }));
@@ -671,6 +674,10 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
                     >
                         Send Video Segment Number
                     </button>
+                    <label className="ml-4 inline-flex items-center gap-2">
+                        <input type="checkbox" checked={showListeningTip} onChange={e => setShowListeningTip(e.target.checked)} />
+                        Show Listening Tip
+                    </label>
             </div>
             
 
