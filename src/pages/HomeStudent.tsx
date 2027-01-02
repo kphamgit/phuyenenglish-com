@@ -247,6 +247,9 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
     // Whether the teacher ticked Show Listening Tip when sending that segment.
     const quizInviteShowTip = useRef(false);
     const [liveQuizStartShowTip, setLiveQuizStartShowTip] = useState(false);
+    // The rewatches the teacher allowed for that segment (undefined: the app's default).
+    const quizInviteMaxRewatches = useRef<number | undefined>(undefined);
+    const [liveQuizStartMaxRewatches, setLiveQuizStartMaxRewatches] = useState<number | undefined>(undefined);
 
     // While the student is on a take-quiz route, disable the Navbar so they leave via "Terminate Quiz".
     // TakeQuiz reports the path of a quiz it finished (via Outlet context), so the Navbar is
@@ -393,6 +396,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
             quizInviteQuestion.current = undefined;
             quizInviteSegment.current = undefined;
             quizInviteShowTip.current = false;
+            quizInviteMaxRewatches.current = undefined;
             chimeAudioRef.current?.play().catch(() => {});
         }
         else if (data.message_type === "live_question_number") {
@@ -403,6 +407,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
             // Likewise for a video quiz's segment; a new segment comes before its questions.
             quizInviteSegment.current = Number(data.content);
             quizInviteShowTip.current = data.show_listening_tip === true;
+            quizInviteMaxRewatches.current = data.max_rewatches;
             quizInviteQuestion.current = undefined;
         }
         else if (data.message_type === "live_image") {
@@ -485,6 +490,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
         setLiveQuestionNumber?.(quizInviteQuestion.current);
         setLiveQuizStartSegment(quizInviteSegment.current);
         setLiveQuizStartShowTip(quizInviteShowTip.current);
+        setLiveQuizStartMaxRewatches(quizInviteMaxRewatches.current);
         setLiveQuizId(quizInvite);
         websocketRef.current?.send(JSON.stringify({
             message_type: "student_acknowleged_live_quiz_id",
@@ -703,6 +709,7 @@ function HomeStudent({ userLevel = null, isStudentStaff = false }: { userLevel?:
                                         parent_callback={live_question_attempt_finished}
                                         initial_segment_number={liveQuizStartSegment}
                                         initial_show_listening_tip={liveQuizStartShowTip}
+                                        initial_max_rewatches={liveQuizStartMaxRewatches}
                                         initial_question_number={liveQuestionNumber}
                                     />
                                 :

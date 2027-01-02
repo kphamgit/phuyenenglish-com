@@ -157,6 +157,7 @@ export interface WebSocketMessageProps extends BaseWebSocketMessageProps {
   marked_words?: MarkedWord[]; // for live_text: words the teacher marked as "to learn" (in context)
   target_group?: string; // the group key the message is for (none given: everybody)
   show_listening_tip?: boolean; // video_segment_number: the teacher ticked Show Listening Tip
+  max_rewatches?: number; // video_segment_number: how many times students may watch the segment again
   target_users?: string[]; // live_quiz_terminated for one group: the online users in it
   live_quizzes?: Record<string, { live_quiz_id: string; live_question_number: string }>; // welcome_message to the teacher: each group's live quiz
   id?: string; // for chat: server-assigned message id (to de-duplicate against the chat history)

@@ -50,6 +50,7 @@ function parseTime(t: string | number | undefined): number {
     // reconnect): the last segment and/or question sent. Read once, at mount.
     initial_segment_number?: number;
     initial_question_number?: number;
+    initial_max_rewatches?: number;  // the rewatches the teacher allowed for the starting segment
     initial_show_listening_tip?: boolean;  // the teacher ticked Show Listening Tip for the starting segment
 }
 
@@ -71,17 +72,20 @@ function playSmallChime() {
     } catch { /* no audio: just the animation */ }
 }
 
-// How many times a user may rewatch each segment before they must move on.
+// How many times a user may rewatch each segment before they must move on, when the teacher
+// sends none (the control panel's Max rewatches comes with each segment number).
 const MAX_REWATCHES = 3;
+const rewatchLimit = (n: number | undefined) =>
+    typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : MAX_REWATCHES;
 
-function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments, parent_callback, initial_segment_number, initial_question_number, initial_show_listening_tip }: TakeVideoQuizLiveProps) {
+function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments, parent_callback, initial_segment_number, initial_question_number, initial_show_listening_tip, initial_max_rewatches }: TakeVideoQuizLiveProps) {
     // The segment's Listening Tip shows only when the teacher ticked Show Listening Tip when sending it.
     const [showListeningTip, setShowListeningTip] = useState(initial_show_listening_tip === true);
 
     const [activeSegment, setActiveSegment] = useState<VideoSegment | null>(
         () => video_segments.find((seg) => seg.segment_number === initial_segment_number) ?? null);
     const [showRewatchPrompt, setShowRewatchPrompt] = useState<boolean>(false);
-    const [rewatchesLeft, setRewatchesLeft] = useState<number>(MAX_REWATCHES);
+    const [rewatchesLeft, setRewatchesLeft] = useState<number>(() => rewatchLimit(initial_max_rewatches));
     // Local play trigger: bump to (re)play the active segment. Seeded from the `playKey` prop
     // and also bumped internally when the user chooses to rewatch a segment.
     const [playTrigger, setPlayTrigger] = useState<number | undefined>(undefined);
@@ -144,10 +148,10 @@ function TakeVideoQuizLive({ user_name, live_quiz_id, video_url, video_segments,
     }, [video_segments]);
     */
 
-    // Each time a new segment becomes active: reset the rewatch allowance and show the
-    // video again (hide any question left over from the previous segment).
+    // Each time a new segment becomes active: show the video again (hide any question left over
+    // from the previous segment). The rewatch allowance is reset where the segment number arrives,
+    // so sending the same segment again (say with a new Max rewatches) resets it too.
     useEffect(() => {
-      setRewatchesLeft(MAX_REWATCHES);
       setShowQuestion(false);
     }, [activeSegment?.segment_number]);
 
@@ -210,6 +214,7 @@ useEffect(() => {
             //console.log("TakeVDQuizLive: received video_segment_number message from server, segment number:", data.content);
             setActiveSegment(video_segments.find((seg) => seg.segment_number === Number(data.content)) || null);
             setShowListeningTip(data.show_listening_tip === true);
+            setRewatchesLeft(rewatchLimit(data.max_rewatches));
             setShowYouTubePlayer(true); // show the video player when a new segment is received
             // The segment's box: its border pulses (restarted each time), with a small chime.
             setSegmentPing((n) => n + 1);

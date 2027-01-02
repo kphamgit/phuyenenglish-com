@@ -13,7 +13,7 @@ export default function RewatchPromptModalLive({ onYes, onNo, rewatchesLeft }: R
         <p className="text-gray-600 mb-6">
           {canRewatch
             ? <>You can only watch <span className="font-semibold text-amber-600">{rewatchesLeft}</span> more {rewatchesLeft === 1 ? "time" : "times"}.</>
-            : 'This is the last time you can watch.'}
+            : "You've used all your rewatches."}
         </p>
         <div className="flex gap-4 justify-center">
           <button

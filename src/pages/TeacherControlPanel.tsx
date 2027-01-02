@@ -67,6 +67,8 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
         const [inputVideoSegmentNumber, setInputVideoSegmentNumber] = useState("");
         // Sent with each video segment number: students see the segment's Listening Tip only when ticked.
         const [showListeningTip, setShowListeningTip] = useState(false);
+        // Sent with each video segment number: how many times students may watch it again after the first time.
+        const [maxRewatches, setMaxRewatches] = useState("3");
 
         // A pasted image waiting to be sent to students, plus a local preview url and an in-flight flag.
         const [pastedImage, setPastedImage] = useState<File | null>(null);
@@ -597,6 +599,10 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
             message_type: "video_segment_number",
             content: inputVideoSegmentNumber,  // query key
             show_listening_tip: showListeningTip,
+            // Left empty (or not a number): the default, 3.
+            max_rewatches: maxRewatches.trim() === "" || !Number.isFinite(Number(maxRewatches))
+                ? 3
+                : Math.max(0, Math.floor(Number(maxRewatches))),
             target_group: groupKey,
             user_name: name,    // identify sender, which is teacher
         }));
@@ -674,10 +680,18 @@ export const TeacherControlPanel = ({ref, live_quiz_id, groupKey, members = null
                     >
                         Send Video Segment Number
                     </button>
+                    <label className="ml-4 inline-flex items-center gap-2" title="How many times students may watch the segment again after the first time">
+                        Max rewatches
+                        <input type="number" min={0} max={20} className="bg-blue-200 text-black p-1 rounded-md w-16"
+                            value={maxRewatches} placeholder="3" onChange={e => setMaxRewatches(e.target.value)} />
+                    </label>
                     <label className="ml-4 inline-flex items-center gap-2">
                         <input type="checkbox" checked={showListeningTip} onChange={e => setShowListeningTip(e.target.checked)} />
                         Show Listening Tip
                     </label>
+                    <p className="ml-2 mb-2 text-sm text-gray-600">
+                        <b>Max rewatches:</b> 3 if left empty; 0 = no rewatches (watch once only).
+                    </p>
             </div>
             
 
