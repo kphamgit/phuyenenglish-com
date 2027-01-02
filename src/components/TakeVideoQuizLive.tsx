@@ -365,7 +365,6 @@ useEffect(() => {
 
   return (
     <div>
-        { !showQuestion && !waitingForQuestion && activeSegment && showListeningTip && <ListeningTip tip={activeSegment.listening_tip} /> }
         { !showQuestion && showYouTubePlayer && (
             <CustomYoutubePlayer
             videoId={videoId}
@@ -377,6 +376,7 @@ useEffect(() => {
             />
         )}
 
+        { !showQuestion && !waitingForQuestion && activeSegment && showListeningTip && <ListeningTip tip={activeSegment.listening_tip} /> }
         {/* The Play button and segment boxes: not with "Waiting for question ...". */}
         { (!showQuestion || video_segments.length > 0) && !waitingForQuestion && (
             <div className="mt-2 flex justify-center items-center gap-2">

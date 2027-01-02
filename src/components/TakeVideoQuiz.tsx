@@ -607,7 +607,6 @@ export default function TakeVideoQuiz() {
             </button>
              </div>
         )}
-        { !showQuestion && activeSegment && <ListeningTip tip={activeSegment.listening_tip} /> }
         { !showQuestion && activeSegment && (
         <CustomYoutubePlayer
           videoId={videoId}
@@ -621,6 +620,7 @@ export default function TakeVideoQuiz() {
           }}
         />
         )}
+        { !showQuestion && activeSegment && <ListeningTip tip={activeSegment.listening_tip} /> }
 
         { showReviewPrompt && (
             <ReviewPromptModal 
